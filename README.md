@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-# Token Radar — model radar-2
+# Token Radar — model radar-3
 
 Which pre-token protocol is worth farming next, and what do I do about it?
 
@@ -12,72 +12,88 @@ dashboard, three screenshots and a dossier to `/output`. The run is fully
 deterministic: the same snapshot bytes always produce the same output bytes.
 No network, no environment secrets, no clock reads.
 
-## The model (radar-2)
+## The model (radar-3)
 
 Every ranked protocol records no token in the snapshot. The board answers:
 if it issued a token tomorrow and the market priced it the way it prices
 the live-token protocols in the same line of business, what would that
-token be worth? The implied value is this entry's own claim, never
-make.fun's, and it is not a prediction that a token will be issued, or when.
+token be worth — and how likely is it to issue one at all? The implied
+value and the odds are this entry's own claims, never make.fun's, and
+neither is a prediction that a token will be issued, or when.
 
 ```
-implied = TVL × category multiple × growth × age × breadth
+ln(market cap) = 8.4604 + 0.4343 × ln(TVL) + category offset
+expected value = implied launch value × token odds
 ```
 
-- **Category multiple** — the median market-cap / TVL ratio of the
-  live-token protocols in the same category (at least 3 reporters, else
-  the global median, 0.205 on this snapshot), clamped to 0.05–1.20.
-  Recomputed from the snapshot on every run, so the model follows the
-  market in the file instead of a frozen guess. A vault business and a
-  DEX are priced like their own listed peers, not like each other.
-- **Growth** — `1 + clamp(7-day TVL change, −50%, +100%) / 100 × 0.6`.
-- **Age** — `0.80 + 0.20 × min(days listed, 1095) / 1095` (unknown age
-  counts as 365 days). A longer track record with no token yet is a
-  steadier business, worth up to 20% more.
-- **Breadth** — `1 + 0.02 × min(chains − 1, 8)`, capped at 1.16.
-
-No protocol name is special-cased: the same four multipliers score every
-row, and each row's detail view shows its own numbers.
+- **Fitted launch value** — a Huber robust regression (IRLS, 12 rounds)
+  of ln(market cap) on ln(TVL), plus a category offset shrunk toward
+  zero (k=10), fitted on the 93 live-token protocols in
+  launch-comparable businesses (exchanges, chains and bridge / wrapped /
+  staked products are not launch candidates, so they are not in the fit
+  set). Every candidate term was tested on two held-out halves and a
+  walk-forward split, and kept only if it beat the base model on both
+  held-out halves. The category offset survived; 7-day growth, listed
+  age and chain count did not, so the model drops them instead of
+  pretending they predict value.
+- **Held-out error** — median multiplicative miss on protocols the model
+  never saw: held-out A ×2.80, held-out B ×3.61, walk-forward ×4.11.
+  Blind miss **×3.61** against the starter's flat 0.25 × TVL at
+  **×5.67**. The base model without the category offset scores ×2.93
+  on held-out A, against ×2.80 with the offset — the offset is what
+  carries it.
+- **Token odds** — within the protocol's category and age band, the
+  share of protocols that already trade, shrunk toward the category
+  rate (k=8) and then the global rate (416 of 758 trade). Odds range
+  0.12–0.86, median 0.44. A Risk Curator under six months old scores
+  near 0.12; a Lending protocol over two years old scores near 0.85.
+- **Farm verdict** — each plan ends in a verdict: the expected airdrop
+  (0.002% of expected value, capped at $500 for one farmer) minus gas
+  ($3 + $2 a week + $2 to unwind) minus the hours valued at $25/hour,
+  as net dollars per hour. Positive means the farm pays for the hours;
+  negative means skip it. **123 of 198 farms are worth the hours.**
 
 ## What is ranked, and what is set aside
 
-- **Ranked: 178 rows** — the whole 40-protocol watchlist, plus every
-  other rankable pre-token protocol below the $50M floor (the early finds
-  the radar exists to surface).
-- **Set aside: 164 pre-token protocols** — exchanges (category CEX),
-  wrapped / staked / bridged products of tokens that already trade,
-  exchange products, and versioned pools of another protocol. Above the
-  floor the radar also defers to the watchlist: a protocol the list
-  leaves out up there was left out by the house rule for a reason the
-  snapshot does not expose (DefiLlama's parent-protocol record is not
-  one of its ten fields), so the radar does not second-guess the list
-  with less information. Ranking them as launches would mislead, so the
-  dashboard counts them by reason instead of ranking them.
-- **Live tokens: 416 protocols** whose token already trades are shown
-  separately, at their market values, never mixed into the ranked board.
-  The top 24 by market cap appear on the Live tab — and they are also the
-  yardstick the category multiples are computed from.
+- **Ranked: 198 rows** — the whole 40-protocol watchlist, plus every
+  other rankable pre-token protocol in the snapshot. The watchlist is a
+  floor, never a ceiling: the 20 launchable protocols above the floor
+  that the list leaves out are ranked too. The top 10 spans 7
+  categories.
+- **Set aside: 144 pre-token protocols** — 42 exchanges, 91 wrapped /
+  staked / bridged products of tokens that already trade, and 11
+  versioned pools of another protocol. Ranking them as launches would
+  mislead, so the dashboard counts them by reason instead of ranking
+  them.
+- **Live tokens: 416 protocols** whose token already trades. They are
+  the yardstick the fitted model and the odds are computed from, and
+  the Ledger tab lists every one of them. All **758** protocols are
+  accounted for: 198 ranked + 416 live + 144 set aside, shown on the
+  board's integrity strip without opening a tab.
 
 ## Farm plans
 
-Each row carries six steps, generated from its own record: the category
+Each row carries ten steps, built from its own record: the category
 picks the core action (lend, add liquidity, bridge, stake, hedge, mint,
 deposit into a vault…), the TVL picks the capital tier ($50 / $100 /
-$150 / $250), the age picks the holding window (30 / 45 / 60 days).
-Every step names what it costs and how long it takes. The dashboard
-rebuilds the same six steps from the same record, so the page and the
-board agree. A protocol is said to record no token, never that it has
-none.
+$150 / $250), the age picks the holding window (30 / 45 / 60 days), and
+step 10 is the costed verdict. Every step names what it costs and how
+long it takes. The dashboard rebuilds the same ten steps from the same
+record, so the page and the board agree. A protocol is said to record
+no token, never that it has none. Claim only from links the protocol
+itself publishes, and never pay anyone to claim for you.
 
 ## Files
 
 - `main.ts` — entry point: snapshot in, board + dashboard + dossier out.
-- `lib/model.ts` — the model, the board builder and the farm plans.
+- `lib/model.ts` — the fitted model, the odds, the board builder, the
+  farm plans and the verdicts.
 - `vendor/makefun-board.ts` — the kit's dossier library, as shipped.
 - `dashboard/index.html`, `dashboard/app.css`, `dashboard/app.js` — the
   static page (no network). `dashboard/data.js` is generated by `main.ts`
   at run time from the same board, so the dossier's text shows the board
-  the screenshots show.
+  the screenshots show. Dashboard source totals 65,533 bytes, under the
+  65,536-byte text cap.
 - `screenshots/` — three real renders: the board, a protocol detail view,
   and a watchlist-only filtered view (1440×900 JPEGs).
 
