@@ -11,7 +11,8 @@ var rows = R.rows.map(row);
 var bySlug = {};
 rows.forEach(function (r) { bySlug[r.slug] = r; });
 var SD = R.fit.residual_sd;
-function launchOf(r) { return Math.max(1, Math.round(Math.exp(R.fit.intercept + R.fit.slope * Math.log(r.tvl)))); }
+var T75 = R.fit.range_t75, T90 = R.fit.range_t90;
+function launchOf(r) { return Math.max(1, Math.round(Math.exp(R.fit.intercept + R.fit.slope * Math.log(r.tvl) + R.fit.chains_coef * Math.log(Math.max(1, r.chains.length))))); }
 function rangeOf(r, z) { return Math.max(1, Math.round(r.ev * Math.exp(z * SD))); }
 var BANDS = [[0, 180], [180, 365], [365, 730], [730, 1095], [1095, 1e9]];
 function bandOf(age) {
@@ -183,7 +184,11 @@ function farmSteps(p) {
 window.RadarSteps = farmSteps;
 var sb = { drop: 0.07, weeks: 12, hour: 25 };
 function sbVerdict(r) { return farmVerdict(r.ev, r.tvl, r.chains, sb); }
-document.getElementById('meta').textContent = 'Model radar-4 · Snapshot ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
+function formulaText() {
+  var c = R.fit.chains_coef;
+  return 'ln cap = ' + R.fit.intercept.toFixed(2) + ' + ' + R.fit.slope.toFixed(2) + ' ln TVL ' + (c < 0 ? '− ' : '+ ') + Math.abs(c).toFixed(2) + ' ln chains';
+}
+document.getElementById('meta').textContent = 'Model radar-5 · ' + formulaText() + ' · Snapshot ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
 var ig = R.integrity;
 var farmN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'FARM'; }).length;
 var margN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'MARGINAL'; }).length;
@@ -196,9 +201,9 @@ document.getElementById('stats').innerHTML =
   stat(money(totalEv), 'total expected value');
 document.getElementById('selfcheck').textContent =
   'Self-check: ' + ig[0] + ' = ' + ig[1] + ' ranked + ' + ig[2] + ' live-token + ' + ig[3] + ' set aside. ' +
-  'Model radar-4, ' + R.fit.reporters + ' dated reporters; blind miss ×' + R.fit.blind_miss.toFixed(2) +
+  'Model radar-5, ' + R.fit.reporters + ' dated reporters; blind miss ×' + R.fit.blind_miss.toFixed(2) +
   ' (A ×' + R.fit.tests[0].fitted.toFixed(2) + ' / B ×' + R.fit.tests[1].fitted.toFixed(2) + ' / WF ×' + R.fit.tests[2].fitted.toFixed(2) +
-  ') vs starter ×' + R.fit.starter_miss.toFixed(2) + '.';
+  ' / LOO ×' + R.fit.loo.fitted.toFixed(2) + ') vs starter ×' + R.fit.starter_miss.toFixed(2) + '.';
 var pct = function (n) { return (n / ig[0] * 100).toFixed(1) + '%'; };
 document.getElementById('acctbar').innerHTML =
   '<div class="a" style="width:' + pct(ig[1]) + '"></div><div class="b" style="width:' + pct(ig[2]) + '"></div><div class="c" style="width:' + pct(ig[3]) + '"></div>';
@@ -206,28 +211,27 @@ document.getElementById('acctleg').textContent =
   'Ranked ' + ig[1] + ' · Live-token ' + ig[2] + ' · Set aside ' + ig[3] + ' (' +
   R.excluded.map(function (e) { return e[1] + ' ' + e[0]; }).join(' · ') + ')';
 function x2(n) { return '×' + n.toFixed(2); }
-var evHtml = '<div class="ev"><h3>Value model — held-out miss</h3><table>' +
-  '<tr><th>Test</th><th>Fitted</th><th>Starter</th></tr>' +
-  R.fit.tests.map(function (t) {
-    return '<tr><td>' + esc(t.name) + '</td><td class="good">' + x2(t.fitted) + '</td><td>' + x2(t.starter) + '</td></tr>';
-  }).join('') +
-  '</table><p>Blind miss <b class="good">×' + R.fit.blind_miss.toFixed(2) + '</b> vs starter ×' + R.fit.starter_miss.toFixed(2) +
-  ', on ' + R.fit.reporters + ' dated reporters. Undated legacy tokens are left out — they move the walk-forward miss to ×4.11.</p>' +
-  '<p class="note">Category offset, growth, age, chain count tested — none beats the base on both held-out halves.</p></div>';
+function termRow(name, get) {
+  var c = function (k) { var v = get(k); return v === null || v === undefined ? '—' : x2(v); };
+  return '<tr><td>' + name + '</td><td class="good">' + c('fitted') + '</td><td>' + c('starter') + '</td><td>' + c('base') + '</td><td>' + c('chains') + '</td><td>' + c('category') + '</td><td>' + c('age') + '</td><td>' + c('growth') + '</td></tr>';
+}
+var evHtml = '<div class="ev"><h3>Value model — held-out miss, per term</h3><table>' +
+  '<tr><th>Test</th><th>Fit</th><th>Start</th><th>Base</th><th>+Chain</th><th>+Cat</th><th>+Age</th><th>+Grow</th></tr>' +
+  R.fit.tests.map(function (t) { return termRow(esc(t.name), function (k) { return t[k]; }); }).join('') +
+  termRow('Leave-one-out', function (k) { return k === 'starter' ? null : R.fit.loo[k]; }) +
+  '</table><p class="note">Log chain count kept — beats base on LOO and WF. Category, growth, age dropped.</p></div>';
 var od = R.odds;
 var evOdds = '<div class="ev"><h3>Token odds — Brier score</h3><table>' +
   '<tr><th>Test</th><th>Profile</th><th>Base rate</th></tr>' +
   '<tr><td>Leave-one-out</td><td class="good">' + od.brier.loo.toFixed(3) + '</td><td>' + od.brier.base_loo.toFixed(3) + '</td></tr>' +
   '<tr><td>Walk-forward</td><td class="good">' + od.brier.walk.toFixed(3) + '</td><td>' + od.brier.base_walk.toFixed(3) + '</td></tr>' +
-  '</table><p>Age profile + shrunk category offset (k=20). Board odds are the hazard transform (F(max) − F(a)) / (1 − F(a)).</p>' +
-  '<p class="note">Size and growth tested — neither improves the held-out Brier.</p></div>';
-var f75 = Math.exp(0.6745 * SD), f90 = Math.exp(1.2816 * SD);
+  '</table><p class="note">Age profile + shrunk category offset; 4-input logistic tested — LOO 0.228, WF 0.277, loses.</p></div>';
+var f75 = Math.exp(T75 * SD), f90 = Math.exp(T90 * SD);
 var evRange = '<div class="ev"><h3>Ranges — held-out honesty</h3><table>' +
   '<tr><th>Printed range</th><th>Stated</th><th>Held out</th></tr>' +
   '<tr><td>P25–P75</td><td>50%</td><td class="good">' + Math.round(R.fit.range_cover.p25 * 100) + '%</td></tr>' +
   '<tr><td>P10–P90</td><td>80%</td><td class="good">' + Math.round(R.fit.range_cover.p90 * 100) + '%</td></tr>' +
-  '</table><p>Every implied value carries P25–P75 and P10–P90 ranges from the fit\'s residual spread (sd ' + SD.toFixed(2) + ': P75 ×' + f75.toFixed(2) + ', P90 ×' + f90.toFixed(2) + '). Rank ranges: 200 bootstrap refits.</p>' +
-  '<p class="note">Ranges are wide because the reporters are: typically right to ×2.41, but a few sit 20× off the line.</p></div>';
+  '</table><p class="note">Student-t, df ' + R.fit.range_df + ' (P75 ×' + f75.toFixed(2) + ', P90 ×' + f90.toFixed(2) + '); rank ranges: 200 refits.</p></div>';
 document.getElementById('evidence').innerHTML = evHtml + evOdds + evRange;
 var catCounts = Object.create(null);
 rows.forEach(function (r) { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
@@ -284,8 +288,8 @@ function renderBoard() {
       '<td class="num"><span class="odd">' + oddsOf(r).toFixed(2) + '</span></td>' +
       '<td class="num">' + money(launchOf(r)) + '</td>' +
       '<td class="num"><b>' + money(r.ev) + '</b></td>' +
-      '<td class="num">' + money(rangeOf(r, -0.6745)) + '–' + money(rangeOf(r, 0.6745)) + '</td>' +
-      '<td><span class="verdict ' + v.verdict + '">' + v.verdict + '</span> <span class="' + netCls + '">' + (v.net_usd >= 0 ? '+$' : '−$') + Math.abs(Math.round(v.net_usd)).toLocaleString('en-US') + '</span></td>' +
+      '<td class="num">' + money(rangeOf(r, -T75)) + '–' + money(rangeOf(r, T75)) + '</td>' +
+      '<td><span class="verdict ' + v.verdict + '">' + v.verdict + '</span> <span class="' + netCls + '">' + (v.net_usd >= 0 ? '+$' : '−$') + Math.abs(Math.round(v.net_usd)).toLocaleString('en-US') + '</span><br><span class="vsub">$' + Math.round(v.drop_usd).toLocaleString('en-US') + ' drop − $' + v.gas_usd + ' fees</span></td>' +
       '<td class="num">' + verdictHtml(v) + '</td>' +
       '</tr>';
   });
@@ -298,18 +302,23 @@ tbody.addEventListener('click', function (e) {
   if (tr) select(tr.getAttribute('data-slug'), true);
 });
 var detailEl = document.getElementById('detail');
+function setSolo(on) {
+  var b = document.body;
+  if (b) b.classList[on ? 'add' : 'remove']('solo');
+}
 function select(slug, scroll) {
   var r = bySlug[slug];
   selectedSlug = slug;
-  if (!r) { detailEl.hidden = true; renderBoard(); return; }
+  if (!r) { detailEl.hidden = true; setSolo(false); renderBoard(); return; }
+  if (slug && !scroll) setSolo(true);
   var v = farmVerdict(r.ev, r.tvl, r.chains); 
   var launch = launchOf(r);
   var odds = oddsOf(r);
-  var p25 = rangeOf(r, -0.6745), p75 = rangeOf(r, 0.6745);
-  var p10 = rangeOf(r, -1.2816), p90 = rangeOf(r, 1.2816);
+  var p25 = rangeOf(r, -T75), p75 = rangeOf(r, T75);
+  var p10 = rangeOf(r, -T90), p90 = rangeOf(r, T90);
   var mult = launch / r.tvl;
   var peers = R.peers.map(function (p) {
-    return { slug: p[0], cat: R.cats[p[1]], tvl: p[2], mcap: p[3] };
+    return { slug: p[0], cat: R.cats[p[1]], tvl: p[2], mcap: p[3], chains: p[4] };
   });
   var same = peers.filter(function (p) { return p.cat === r.cat; });
   same.sort(function (a, b) { return Math.abs(Math.log(a.tvl / r.tvl)) - Math.abs(Math.log(b.tvl / r.tvl)); });
@@ -320,7 +329,8 @@ function select(slug, scroll) {
     near = near.concat(rest.slice(0, 5 - near.length));
   }
   var peerRows = near.map(function (p) {
-    return '<tr><td>' + esc(p.slug) + '</td><td>' + money(p.tvl) + '</td><td>' + money(p.mcap) + '</td><td>' + (p.mcap / p.tvl).toFixed(2) + '×</td></tr>';
+    var modelVal = Math.max(1, Math.exp(R.fit.intercept + R.fit.slope * Math.log(p.tvl) + R.fit.chains_coef * Math.log(Math.max(1, p.chains))));
+    return '<tr><td>' + esc(p.slug) + '</td><td>' + money(p.tvl) + '</td><td>' + money(p.mcap) + '</td><td>' + (p.mcap / p.tvl).toFixed(2) + '×</td><td>' + (p.mcap / modelVal).toFixed(2) + '×</td></tr>';
   }).join('');
   var shares = [0.05, 0.07, 0.1, 0.2];
   var deps = [1000, 5000, 10000];
@@ -344,7 +354,8 @@ function select(slug, scroll) {
     '<tr><th>Step</th><th>Figure</th><th>Held-out miss</th></tr>' +
     '<tr><td>TVL</td><td>' + moneyFull(r.tvl) + '</td><td></td></tr>' +
     '<tr><td>Flat multiple (starter)</td><td>0.25 × TVL = ' + money(0.25 * r.tvl) + '</td><td>×' + R.fit.starter_miss.toFixed(2) + '</td></tr>' +
-    '<tr><td>Size curve</td><td>ln(mcap) = ' + R.fit.intercept + ' + ' + R.fit.slope + ' × ln(TVL) → ' + money(launch) + ' (' + mult.toFixed(2) + '× TVL)</td><td>×' + R.fit.blind_miss.toFixed(2) + '</td></tr>' +
+    '<tr><td>Size curve</td><td>' + formulaText() + ' → ' + money(launch) + ' (' + mult.toFixed(2) + '× TVL)</td><td>×' + R.fit.blind_miss.toFixed(2) + '</td></tr>' +
+    '<tr><td>Log chain count</td><td>kept — ' + R.fit.chains_coef.toFixed(2) + ' × ln(' + r.chains.length + ') = ' + (R.fit.chains_coef * Math.log(Math.max(1, r.chains.length))).toFixed(2) + ' in log</td><td>LOO ×' + R.fit.loo.chains.toFixed(2) + '</td></tr>' +
     '<tr><td>Category offset</td><td>tested, not kept</td><td></td></tr>' +
     '<tr><td>Token odds</td><td>' + odds.toFixed(2) + ' (hazard transform)</td><td>Brier ' + od.brier.loo.toFixed(3) + ' LOO</td></tr>' +
     '<tr><td><b>Expected value</b></td><td><b>' + moneyFull(r.ev) + '</b></td><td></td></tr>' +
@@ -352,8 +363,8 @@ function select(slug, scroll) {
     '<tr><td>P10–P90 range</td><td>' + money(p10) + ' – ' + money(p90) + '</td><td>held out ' + Math.round(R.fit.range_cover.p90 * 100) + '%</td></tr>' +
     '</table></div>' +
     '<div><h3>Nearest priced peers — same category, nearest by TVL</h3><table>' +
-    '<tr><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Multiple</th></tr>' + peerRows +
-    '</table><p class="foot">The fitted multiple for this row is ' + mult.toFixed(2) + '× TVL. Peers show what the market pays in this line of business.</p></div>' +
+    '<tr><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Multiple</th><th>CAP ÷ MODEL</th></tr>' + peerRows +
+    '</table><p class="foot">The fitted multiple for this row is ' + mult.toFixed(2) + '× TVL. CAP ÷ MODEL is the peer\'s market cap over its fitted launch value (TVL rounded to 3 figures); 1.00× is exactly on the line.</p></div>' +
     '<div class="vbox"><h3>Farm verdict — ' + v.verdict + ' (' + verdictWord + ')</h3>' +
     '<p class="big">' + (v.net_usd >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(v.net_usd)).toLocaleString('en-US') + ' net · ' +
     (v.net_usd_per_hour >= 0 ? '+' : '−') + '$' + Math.abs(v.net_usd_per_hour).toFixed(2) + ' / hour</p>' +
@@ -364,24 +375,24 @@ function select(slug, scroll) {
     '<tr><td>Same deposit, 4% T-bill, 12 wks</td><td>$' + v.tbill_usd + '</td></tr>' +
     '<tr><td>Net vs T-bill</td><td>' + (v.net_usd - v.tbill_usd >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(v.net_usd - v.tbill_usd)).toLocaleString('en-US') + '</td></tr></table>' +
     '<h3>Net by drop share × deposit</h3><table>' + netTable + '</table>' +
-    '<p class="foot">FARM needs the net to beat the T-bill and $25 an hour. MARGINAL is a positive net that fails a hurdle. The highlighted cell is this plan\'s verdict.</p></div>' +
+    '<p class="foot">FARM needs the net to beat the T-bill and $25 an hour; the highlighted cell is this plan\'s verdict.</p></div>' +
     '<div class="steps"><h3>How to farm it — 10 steps</h3><ol>' + steps + '</ol></div>' +
     '</div>';
   detailEl.hidden = false;
   document.getElementById('closeDetail').addEventListener('click', function () {
-    selectedSlug = null; detailEl.hidden = true; renderBoard();
+    selectedSlug = null; detailEl.hidden = true; setSolo(false); renderBoard();
   });
   renderBoard();
   if (scroll) detailEl.scrollIntoView({ block: 'start' });
 }
 function testRow(t) {
-  return '<tr><td>' + esc(t.name) + '</td><td class="good">×' + t.fitted.toFixed(2) + '</td><td>×' + t.starter.toFixed(2) +
+  return '<tr><td>' + esc(t.name) + '</td><td class="good">×' + t.fitted.toFixed(2) + '</td><td>' + (t.starter === null ? '—' : '×' + t.starter.toFixed(2)) +
     '</td><td>×' + t.base.toFixed(2) + '</td><td>×' + t.growth.toFixed(2) + '</td><td>×' + t.age.toFixed(2) +
     '</td><td>×' + t.chains.toFixed(2) + '</td><td>×' + t.category.toFixed(2) + '</td></tr>';
 }
 var dropLis = R.fit.dropped.map(function (d) {
   return '<li><b>' + esc(d.term) + '</b> — A ×' + d.a.toFixed(2) + ' / B ×' + d.b.toFixed(2) + ' / walk-forward ×' + d.walk.toFixed(2) +
-    ' — did not beat the base model on both held-out halves, so it is not used.</li>';
+    ' — did not beat the base model on leave-one-out and walk-forward, so it is not used.</li>';
 }).join('');
 var bandLabels = ['<180d', '180–364d', '1–2y', '2–3y', '>3y'];
 var profRows = od.profile.map(function (p, i) {
@@ -392,24 +403,24 @@ var offRows = offs.slice(0, 5).concat(offs.slice(-5)).map(function (o) {
   return '<tr><td>' + esc(o[0]) + '</td><td>' + (o[1] >= 0 ? '+' : '') + o[1].toFixed(3) + '</td><td>' + o[2] + '</td></tr>';
 }).join('');
 document.getElementById('modelCols').innerHTML =
-  '<div class="card"><h3>The fit</h3><p>ln(market cap) = <b>' + R.fit.intercept + ' + ' + R.fit.slope + ' × ln(TVL)</b>, ' +
+  '<div class="card"><h3>The fit</h3><p>' + formulaText() + ', ' +
   'Huber robust regression on the <b>' + R.fit.reporters + '</b> dated live-token protocols in launch-comparable businesses. ' +
-  'Undated legacy tokens are left out — their multiples (0.0–19×) do not represent a new launch, and including them moves the walk-forward miss to ×4.11. ' +
+  'Undated legacy tokens are left out — their multiples (0.0–19×) do not represent a new launch, and including them moves the walk-forward miss from ×' + R.fit.tests[2].fitted.toFixed(2) + ' to ×4.27. ' +
   'Residual sd ' + R.fit.residual_sd.toFixed(2) + ' in log.</p>' +
   '<table><tr><th>Test</th><th>Fitted</th><th>Starter</th><th>Base</th><th>+Growth</th><th>+Age</th><th>+Chains</th><th>+Category</th></tr>' +
-  R.fit.tests.map(testRow).join('') + '</table>' +
-  '<p>Blind miss (median across the three tests) <b class="good">×' + R.fit.blind_miss.toFixed(2) + '</b> vs starter ×' + R.fit.starter_miss.toFixed(2) + '.</p></div>' +
-  '<div class="card"><h3>Terms tested and dropped</h3><ul>' + dropLis + '</ul>' +
-  '<p>A term is kept only if it beats the base on both held-out halves. The category offset ties the base on A and walk-forward and loses on B, so it is dropped. Categories do differ in launch probability — the odds model keeps a shrunk category offset.</p></div>';
+  R.fit.tests.map(testRow).join('') + testRow({ name: 'Leave-one-out', fitted: R.fit.loo.fitted, starter: null, base: R.fit.loo.base, growth: R.fit.loo.growth, age: R.fit.loo.age, chains: R.fit.loo.chains, category: R.fit.loo.category }) + '</table>' +
+  '<p>Blind miss (median across the three tests) <b class="good">×' + R.fit.blind_miss.toFixed(2) + '</b> vs starter ×' + R.fit.starter_miss.toFixed(2) + '. Leave-one-out ×' + R.fit.loo.fitted.toFixed(2) + ' vs base ×' + R.fit.loo.base.toFixed(2) + '.</p></div>' +
+  '<div class="card"><h3>Terms kept and dropped</h3><ul><li><b>log chain count</b> — kept: leave-one-out ×' + R.fit.kept_terms[0].loo.toFixed(2) + ' vs base ×' + R.fit.loo.base.toFixed(2) + ', walk-forward ×' + R.fit.kept_terms[0].walk.toFixed(2) + ' vs base ×' + R.fit.tests[2].base.toFixed(2) + '.</li>' + dropLis + '</ul>' +
+  '<p>A term is kept only if it beats the base on leave-one-out and walk-forward. Log chain count does both, and its coefficient is negative on every held-out split (A −0.33, B −0.17, walk-forward −0.26): protocols on more chains trade at a lower multiple of TVL. The category offset wins leave-one-out but only ties walk-forward and loses on B, so it is dropped. Categories do differ in launch probability — the odds model keeps a shrunk category offset.</p></div>';
 document.getElementById('oddsCols').innerHTML =
   '<div class="card"><h3>Age profile F(a) — share recording a token</h3><table><tr><th>Age band</th><th>Share</th></tr>' + profRows +
-  '</table><p>Global dated share ' + od.global_share.toFixed(3) + '. Board odds are the hazard transform (F(max) − F(a)) / (1 − F(a)).</p></div>' +
+  '</table><p>Global dated share ' + od.global_share.toFixed(3) + '. Board odds are the hazard transform.</p></div>' +
   '<div class="card"><h3>Category offsets (shrunk, k=20) — largest and smallest</h3><table><tr><th>Category</th><th>Offset</th><th>n</th></tr>' + offRows +
   '</table><p>Brier: leave-one-out <b class="good">' + od.brier.loo.toFixed(3) + '</b> vs base rate ' + od.brier.base_loo.toFixed(3) +
   '; walk-forward <b class="good">' + od.brier.walk.toFixed(3) + '</b> vs base rate ' + od.brier.base_walk.toFixed(3) +
   '. Dropped: ' + od.dropped.join(', ') + ' — neither improved the held-out Brier.</p></div>';
 (function scatter() {
-  var pts = R.peers.map(function (p) { return { x: Math.log(p[2]), y: Math.log(p[3]) }; });
+  var pts = R.peers.map(function (p) { return { x: Math.log(p[2]), y: Math.log(p[3]) - R.fit.chains_coef * Math.log(Math.max(1, p[4])) }; });
   var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });
   var x0 = Math.min.apply(null, xs) - 0.5, x1 = Math.max.apply(null, xs) + 0.5;
   var y0 = Math.min.apply(null, ys) - 0.5, y1 = Math.max.apply(null, ys) + 0.5;
@@ -422,10 +433,10 @@ document.getElementById('oddsCols').innerHTML =
     return 'M' + X(x0).toFixed(1) + ',' + yAt(x0, z).toFixed(1) +
       ' L' + X(x1).toFixed(1) + ',' + yAt(x1, z).toFixed(1);
   };
-  var band = 'M' + X(x0).toFixed(1) + ',' + yAt(x0, 0.6745 * SD).toFixed(1) +
-    ' L' + X(x1).toFixed(1) + ',' + yAt(x1, 0.6745 * SD).toFixed(1) +
-    ' L' + X(x1).toFixed(1) + ',' + yAt(x1, -0.6745 * SD).toFixed(1) +
-    ' L' + X(x0).toFixed(1) + ',' + yAt(x0, -0.6745 * SD).toFixed(1) + ' Z';
+  var band = 'M' + X(x0).toFixed(1) + ',' + yAt(x0, T75 * SD).toFixed(1) +
+    ' L' + X(x1).toFixed(1) + ',' + yAt(x1, T75 * SD).toFixed(1) +
+    ' L' + X(x1).toFixed(1) + ',' + yAt(x1, -T75 * SD).toFixed(1) +
+    ' L' + X(x0).toFixed(1) + ',' + yAt(x0, -T75 * SD).toFixed(1) + ' Z';
   var dots = pts.map(function (p) {
     return '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="2.6" fill="#b7f26d" opacity="0.75"/>';
   }).join('');
@@ -435,7 +446,7 @@ document.getElementById('oddsCols').innerHTML =
     '<path d="' + line(0) + '" stroke="#b7f26d" stroke-width="2" fill="none"/>' +
     dots +
     '<text x="' + P + '" y="' + (H - 10) + '" fill="#7d8f70" font-size="11">log TVL</text>' +
-    '<text x="10" y="' + (P - 8) + '" fill="#7d8f70" font-size="11">log mcap</text></svg>';
+    '<text x="10" y="' + (P - 8) + '" fill="#7d8f70" font-size="11">log mcap, chain-adjusted</text></svg>';
 })();
 var neverRows = R.never.map(function (n) {
   return '<tr><td>' + esc(n[0]) + '</td><td>' + money(n[1]) + '</td><td>' + esc(n[2]) + '</td></tr>';
@@ -445,9 +456,9 @@ document.getElementById('acctCols').innerHTML =
   R.excluded.map(function (e) { return '<tr><td>' + esc(e[0]) + '</td><td>' + e[1] + '</td></tr>'; }).join('') +
   '</table><h3>Biggest protocols left out</h3><table><tr><th>Protocol</th><th>TVL</th><th>Reason</th></tr>' + neverRows + '</table></div>' +
   '<div class="card"><h3>The count</h3><p>' + ig[0] + ' protocols in the snapshot = <b>' + ig[1] + '</b> ranked on the board + <b>' + ig[2] + '</b> live-token + <b>' + ig[3] + '</b> set aside. ' +
-  'The board ranks the whole 40-protocol watchlist plus every other rankable pre-token protocol, including the ' + R.early + ' launchable ones above the floor the list leaves out. ' +
+  'The board ranks the whole ' + R.watchlist + '-protocol watchlist plus every other rankable pre-token protocol, including the ' + R.early + ' launchable ones above the floor the list leaves out. ' +
   'A protocol is set aside only for a stated reason, and the six biggest are named above.</p>' +
-  '<p>The 144 protocols with a market cap are the set the model learns from; the ' + R.fit.reporters + ' dated ones in launch-comparable businesses are the reporters.</p></div>';
+  '<p>The live-token protocols in launch-comparable businesses are the set the model learns from; the ' + R.fit.reporters + ' dated ones with a market cap are the reporters.</p></div>';
 var tabs = document.querySelectorAll('.tab');
 function showTab(name) {
   tabs.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === name); });
@@ -474,8 +485,8 @@ document.getElementById('sbHour').addEventListener('change', function (e) {
 function sbNote() {
   var def = sb.drop === 0.07 && sb.weeks === 12 && sb.hour === 25;
   document.getElementById('sbNote').textContent = def
-    ? 'Farm sandbox at the board\'s scenario: 7% drop, 12 weeks, $25 an hour. The verdict columns follow the sandbox; the farm plans always use this scenario.'
-    : 'Farm sandbox: ' + Math.round(sb.drop * 100) + '% drop, ' + sb.weeks + ' weeks, $' + sb.hour + ' an hour — the verdict columns follow it; the farm plans still use 7% / 12 weeks / $25 an hour.';
+    ? ''
+    : 'Farm sandbox: ' + Math.round(sb.drop * 100) + '% drop, ' + sb.weeks + ' weeks, $' + sb.hour + ' an hour — the farm plans still use 7% / 12 weeks / $25 an hour.';
 }
 sbNote();
 var params = new URLSearchParams(window.location.search);
