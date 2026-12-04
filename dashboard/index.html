@@ -1,120 +1,73 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — which pre-token protocol is worth farming next</title>
+<title>Token Radar — Pre-Token DeFi</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">
-    <div class="pulse" aria-hidden="true"></div>
-    <div>
-      <h1>TOKEN RADAR</h1>
-      <p class="sub">Pre-token protocols, ranked by expected launch value — implied value × token odds — with a costed verdict on every farm.</p>
-    </div>
-  </div>
-  <div class="meta">
-    <span>Snapshot <b id="asOf">—</b></span>
-    <span>Source: DefiLlama protocol list</span>
-    <span>Model <b>radar-3</b></span>
-  </div>
+<div class="brand"><span class="dot"></span>TOKEN RADAR</div>
+<div class="tag">Pre-token DeFi — what the market would pay if these protocols launched a token</div>
+<div class="meta" id="meta"></div>
 </header>
-
-<section class="strip" id="strip" aria-label="Integrity strip"></section>
-
-<section class="first" aria-label="Worth farming first">
-  <h2>Worth farming first</h2>
-  <div class="chips" id="top10"></div>
-</section>
-
-<section class="stats" id="stats" aria-label="Board totals"></section>
-
-<nav class="tabs" aria-label="Views">
-  <button data-tab="board" class="active">Board</button>
-  <button data-tab="ledger">Ledger — all 758</button>
-  <button data-tab="model">How the value is computed</button>
+<nav class="tabs">
+<button class="tab on" data-tab="board">Board</button>
+<button class="tab" data-tab="model">Model &amp; evidence</button>
+<button class="tab" data-tab="accounting">Accounting</button>
 </nav>
-
-<section id="view-board" class="view">
-  <div class="controls">
-    <label>Search <input id="q" type="search" placeholder="Name or slug…" autocomplete="off"></label>
-    <label>Category <select id="cat"><option value="">All categories</option></select></label>
-    <label>Chain <select id="chain"><option value="">All chains</option></select></label>
-    <label>Sort <select id="sort">
-      <option value="value">Expected value ↓</option>
-      <option value="implied">Implied value ↓</option>
-      <option value="odds">Token odds ↓</option>
-      <option value="verdict">Verdict $/hr ↓</option>
-      <option value="tvl">TVL ↓</option>
-      <option value="name">Name A–Z</option>
-    </select></label>
-    <label class="check"><input id="watchOnly" type="checkbox"> Watchlist only</label>
-    <label class="check"><input id="worthOnly" type="checkbox"> Worth it only</label>
-    <span id="count" class="count"></span>
-  </div>
-
-  <article id="detail" class="detail" hidden></article>
-
-  <table class="board">
-    <thead><tr>
-      <th>#</th><th>Protocol</th><th>Category</th><th>Chains</th>
-      <th class="num">TVL</th><th class="num">Implied</th><th class="num">Odds</th>
-      <th class="num">Expected value</th><th class="num">Verdict</th>
-    </tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <p class="note">Expected value is this radar's own claim: fitted launch value × token odds. It is not a prediction that a token will be issued, or when. A protocol is said to record no token — never that it has none.</p>
+<main>
+<section id="tab-board">
+<div class="stats" id="stats"></div>
+<div class="selfcheck" id="selfcheck"></div>
+<div class="acctbar" id="acctbar"></div>
+<div class="acctleg" id="acctleg"></div>
+<div class="evidence" id="evidence"></div>
+<div class="controls">
+<input id="q" type="search" placeholder="Search a protocol…" aria-label="Search">
+<select id="cat" aria-label="Category"><option value="">All categories</option></select>
+<label><input type="checkbox" id="wl"> Watchlist only</label>
+<label><input type="checkbox" id="farm"> FARM only</label>
+<label>Sort <select id="sort">
+<option value="ev">Expected value</option>
+<option value="launch">Launch value</option>
+<option value="odds">Token odds</option>
+<option value="tvl">TVL</option>
+<option value="net">Net / hour</option>
+</select></label>
+<span class="sandbox">Farm sandbox:
+<label>drop <select id="sbDrop"><option value="0.05">5%</option><option value="0.07" selected>7%</option><option value="0.1">10%</option><option value="0.2">20%</option></select></label>
+<label>weeks <select id="sbWeeks"><option value="4">4</option><option value="12" selected>12</option><option value="26">26</option></select></label>
+<label>$/hr <select id="sbHour"><option value="20">20</option><option value="25" selected>25</option><option value="50">50</option></select></label>
+</span>
+</div>
+<div class="sbn" id="sbNote"></div>
+<section id="detail" hidden></section>
+<div class="tablewrap"><table id="board">
+<thead><tr>
+<th>#</th><th>RANGE</th><th>PROTOCOL</th><th class="num">TVL</th><th class="num">7D</th>
+<th class="num">AGE</th><th class="num">ODDS</th><th class="num">LAUNCH</th>
+<th class="num">IMPLIED</th><th class="num">P25–P75</th><th>VERDICT</th><th class="num">NET/HR</th>
+</tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<p class="foot" id="boardFoot"></p>
 </section>
-
-<section id="view-ledger" class="view" hidden>
-  <h2>Ledger — every protocol in the snapshot, in its lane</h2>
-  <p>Nothing is missing: 198 ranked on the board, 416 live-token protocols that already trade, and 144 set aside with a reason.</p>
-  <div class="controls">
-    <label>Search <input id="lq" type="search" placeholder="Slug…" autocomplete="off"></label>
-    <label>Lane <select id="lane">
-      <option value="">All lanes</option>
-      <option value="0">Live-token — already trading</option>
-      <option value="1">Set aside — exchange</option>
-      <option value="2">Set aside — wrapped, staked or bridged product</option>
-      <option value="3">Set aside — versioned pool</option>
-    </select></label>
-    <span id="lcount" class="count"></span>
-  </div>
-  <table class="board">
-    <thead><tr><th>Protocol</th><th>Category</th><th>Lane</th></tr></thead>
-    <tbody id="ledgerRows"></tbody>
-  </table>
+<section id="tab-model" hidden>
+<h2>How the numbers are made</h2>
+<div class="cols" id="modelCols"></div>
+<h2>Token odds — the age profile, validated</h2>
+<div class="cols" id="oddsCols"></div>
+<h2>Fitted vs real — the 70 dated reporters</h2>
+<div id="scatter"></div>
+<p class="foot">Each dot is a live-token protocol with a listed date, in a launch-comparable business. The line is the fitted model; the band is P25–P75 from the fit's residuals. Dots far from the line are why the ranges are wide.</p>
 </section>
-
-<section id="view-model" class="view" hidden>
-  <h2>How the value is computed — model radar-3</h2>
-  <p class="formula">expected value&nbsp;=&nbsp;fitted launch value&nbsp;×&nbsp;token odds</p>
-  <p class="formula">ln(market cap)&nbsp;=&nbsp;<b id="fitLine">—</b></p>
-  <dl class="model">
-    <dt>Fitted launch value</dt>
-    <dd id="fitText">—</dd>
-    <dt>Held-out tests</dt>
-    <dd id="testText">—</dd>
-    <dt>Terms tested and dropped</dt>
-    <dd id="dropText">—</dd>
-    <dt>Token odds</dt>
-    <dd>Within the protocol's category and age band, the share of protocols that already trade, shrunk toward the category rate (k=8) and then the global rate (416 of 758 trade). A Risk Curator under six months old scores near 0.12; a Lending protocol over two years old scores near 0.85. The board ranks by expected value because its question is which protocol is worth farming next.</dd>
-    <dt>Farm verdict</dt>
-    <dd>Each plan ends in a verdict: the expected airdrop (0.002% of expected value, capped at $500 for one farmer — a launch splits its airdrop across thousands of wallets) minus gas minus the hours valued at $25/hour, as net dollars per hour. Positive means the farm pays for the hours; negative means skip it.</dd>
-    <dt>Coverage</dt>
-    <dd id="coverText">—</dd>
-  </dl>
-  <h3>Farm plans</h3>
-  <p>Each row carries ten steps, built from its own record: the category picks the core action (lend, add liquidity, bridge, stake, hedge, mint, deposit into a vault…), the TVL picks the capital tier ($50 / $100 / $150 / $250), the age picks the holding window (30 / 45 / 60 days), and step 10 is the costed verdict. Claim only from links the protocol itself publishes, and never pay anyone to claim for you.</p>
+<section id="tab-accounting" hidden>
+<h2>Accounting — every protocol in the snapshot is counted</h2>
+<div class="cols" id="acctCols"></div>
 </section>
-
-<footer>
-  <span>Token Radar · model radar-3 · snapshot <b id="asOf2">—</b></span>
-  <span>Data: DefiLlama protocol list, frozen at the snapshot date. Values are the radar's own claims.</span>
-</footer>
-
+</main>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>
