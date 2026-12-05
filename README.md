@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-# Token Radar — model radar-3
+# Token Radar — model radar-6
 
 Which pre-token protocol is worth farming next, and what do I do about it?
 
@@ -12,7 +12,7 @@ dashboard, three screenshots and a dossier to `/output`. The run is fully
 deterministic: the same snapshot bytes always produce the same output bytes.
 No network, no environment secrets, no clock reads.
 
-## The model (radar-3)
+## The model (radar-6)
 
 Every ranked protocol records no token in the snapshot. The board answers:
 if it issued a token tomorrow and the market priced it the way it prices
@@ -22,36 +22,50 @@ value and the odds are this entry's own claims, never make.fun's, and
 neither is a prediction that a token will be issued, or when.
 
 ```
-ln(market cap) = 8.4604 + 0.4343 × ln(TVL) + category offset
+ln(market cap) = 8.86 + 0.42 × ln(TVL) − 0.18 × ln(chains)
 expected value = implied launch value × token odds
 ```
 
 - **Fitted launch value** — a Huber robust regression (IRLS, 12 rounds)
-  of ln(market cap) on ln(TVL), plus a category offset shrunk toward
-  zero (k=10), fitted on the 93 live-token protocols in
-  launch-comparable businesses (exchanges, chains and bridge / wrapped /
-  staked products are not launch candidates, so they are not in the fit
-  set). Every candidate term was tested on two held-out halves and a
-  walk-forward split, and kept only if it beat the base model on both
-  held-out halves. The category offset survived; 7-day growth, listed
-  age and chain count did not, so the model drops them instead of
-  pretending they predict value.
+  of ln(market cap) on ln(TVL) and ln(chain count), fitted on all 93
+  live-token protocols in launch-comparable businesses (exchanges,
+  chains and bridge / wrapped / staked products are not launch
+  candidates, so they are not in the fit set). The value model never
+  uses age, so the 23 undated reporters are training data: they anchor
+  the size curve at the high end, and on the dated population the
+  held-out improves (leave-one-out ×2.32 against ×2.68 for the
+  dated-only fit). No held-out test ever scores them — their multiples
+  do not represent a new launch, so the tests run on the dated 70.
+  Every candidate term was tested on leave-one-out, two held-out halves
+  and a walk-forward split, and kept only if it beat the base model on
+  leave-one-out AND walk-forward. Log chain count survived (LOO ×2.32
+  vs ×2.69, WF ×2.28 vs ×2.41); the category offset, 7-day growth and
+  listed age did not, so the model drops them instead of pretending
+  they predict value.
 - **Held-out error** — median multiplicative miss on protocols the model
-  never saw: held-out A ×2.80, held-out B ×3.61, walk-forward ×4.11.
-  Blind miss **×3.61** against the starter's flat 0.25 × TVL at
-  **×5.67**. The base model without the category offset scores ×2.93
-  on held-out A, against ×2.80 with the offset — the offset is what
-  carries it.
-- **Token odds** — within the protocol's category and age band, the
-  share of protocols that already trade, shrunk toward the category
-  rate (k=8) and then the global rate (416 of 758 trade). Odds range
-  0.12–0.86, median 0.44. A Risk Curator under six months old scores
-  near 0.12; a Lending protocol over two years old scores near 0.85.
-- **Farm verdict** — each plan ends in a verdict: the expected airdrop
-  (0.002% of expected value, capped at $500 for one farmer) minus gas
-  ($3 + $2 a week + $2 to unwind) minus the hours valued at $25/hour,
-  as net dollars per hour. Positive means the farm pays for the hours;
-  negative means skip it. **123 of 198 farms are worth the hours.**
+  never saw: held-out A ×2.21, held-out B ×3.20, walk-forward ×2.28,
+  leave-one-out ×2.32. Blind miss **×2.28** against the starter's flat
+  0.25 × TVL at **×4.23**. The chain-count term loses to the base on
+  both random halves (A ×2.21 vs ×2.14, B ×3.20 vs ×2.75) and is kept
+  on the two stable tests — leave-one-out uses all 70 dated reporters,
+  walk-forward is the forward test — not on the halves.
+- **Token odds** — the age profile (share of dated protocols of each
+  age that already trade: 0.264 under 180 days, 0.397 at 180–364 days,
+  0.383 at 1–2 years, 0.547 at 2–3 years, 0.791 over 3 years) plus a
+  category offset shrunk toward zero (k=20), then the hazard transform:
+  a protocol with no token at age a has odds (F(max) − F(a)) / (1 −
+  F(a)) of recording one by the oldest cohort's age. Validated
+  held-out: Brier 0.204 leave-one-out and 0.221 walk-forward, against
+  the base rate's 0.251 and 0.321.
+- **Farm verdict** — each plan ends in a verdict: the farm puts in
+  min($10,000, 0.02% of the protocol's TVL) for 12 weeks; the modelled
+  drop is expected value × 7% × deposit / TVL; gas is $1 to move funds
+  in plus 17 transactions on the protocol's cheapest chain; hands-on
+  time is 3.42 hours on two chains and 3.33 on one — exactly what the
+  ten steps name. FARM when the net beats the same deposit in a 4%
+  T-bill over the 12 weeks AND nets more than $25 an hour, MARGINAL
+  when the net is positive but fails a hurdle, SKIP when the net is
+  negative. **30 of 198 farms are FARM.**
 
 ## What is ranked, and what is set aside
 
@@ -75,13 +89,14 @@ expected value = implied launch value × token odds
 
 Each row carries ten steps, built from its own record: the category
 picks the core action (lend, add liquidity, bridge, stake, hedge, mint,
-deposit into a vault…), the TVL picks the capital tier ($50 / $100 /
-$150 / $250), the age picks the holding window (30 / 45 / 60 days), and
-step 10 is the costed verdict. Every step names what it costs and how
-long it takes. The dashboard rebuilds the same ten steps from the same
-record, so the page and the board agree. A protocol is said to record
-no token, never that it has none. Claim only from links the protocol
-itself publishes, and never pay anyone to claim for you.
+deposit into a vault…), the deposit is min($10,000, 0.02% of TVL), the
+hold is 84 days for every row, and step 10 is the costed verdict. Every
+step names what it costs and how long it takes, and the verdict charges
+exactly what the ten steps name (3.42 hours on two chains, 3.33 on
+one). The dashboard rebuilds the same ten steps from the same record,
+so the page and the board agree. A protocol is said to record no token,
+never that it has none. Claim only from links the protocol itself
+publishes, and never pay anyone to claim for you.
 
 ## Files
 

@@ -61,14 +61,14 @@ function cheapestChain(chains) {
   return best;
 }
 function depositFor(tvl) { return Math.min(CAP, Math.round(SHARE * tvl)); }
-function farmHours(weeks) { return Math.round(((50 + 10 * weeks) / 60) * 100) / 100; }
+function farmHours(w, s) { return Math.round(((70 + (s ? 15 : 10) + 10 * w) / 60) * 100) / 100; }
 function farmVerdict(ev, tvl, chains, p) {
   p = p || {};
   var dropShare = p.drop || 0.07, weeks = p.weeks || WEEKS, hourUsd = p.hour || HOUR;
   var deposit = depositFor(tvl);
   var gtx = Math.min.apply(null, chains.map(gasPerTx));
   var gas = Math.round((MOVEIN + (5 + weeks) * gtx) * 100) / 100;
-  var hours = farmHours(weeks);
+  var hours = farmHours(weeks, chains.length > 1);
   var tbill = Math.round(deposit * TBILL * (weeks * 7 / 365) * 100) / 100;
   var drop = ev * dropShare * deposit / tvl;
   var net = drop - gas;
@@ -168,7 +168,7 @@ function farmSteps(p) {
     'Do one qualifying action each week, such as ' + weeklyFor(p) + '. Cost: about $' + gtx + ' of gas a week. Time: 10 minutes a week.',
     secondChain !== null
       ? 'Repeat the core position on ' + secondChain + ' with a smaller amount, so the farm shows activity on two chains. Cost: about $' + (2 * gtx).toFixed(2) + ' of gas. Time: 15 minutes once.'
-      : 'Follow ' + p.name + '\'s own announcements channel and complete any quest or task it publishes for farmers. Cost: free. Time: 10 minutes a week.',
+      : 'Follow ' + p.name + '\'s own announcements channel and complete any quest or task it publishes for farmers. Cost: free. Time: 10 minutes once.',
     'Keep the position open for at least 84 days, so the activity shows up in more than one snapshot window. Cost: the $' + capital + ' stays in the position. Time: 84 days.',
     'Halfway through the 84-day hold, open ' + p.name + '\'s points page again and confirm your position still earns; if the rules changed, adjust the position rather than starting over. Cost: free to check. Time: 10 minutes.',
     'Plan the exit before you need it: ' + exitFor(p) + ', and keep a small position open in case the program rewards long holders. Cost: about $' + gtx + ' of gas to unwind. Time: 15 minutes.',
@@ -188,7 +188,7 @@ function formulaText() {
   var c = R.fit.chains_coef;
   return 'ln cap = ' + R.fit.intercept.toFixed(2) + ' + ' + R.fit.slope.toFixed(2) + ' ln TVL ' + (c < 0 ? '− ' : '+ ') + Math.abs(c).toFixed(2) + ' ln chains';
 }
-document.getElementById('meta').textContent = 'Model radar-5 · ' + formulaText() + ' · Snapshot ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
+document.getElementById('meta').textContent = 'Model radar-6 · ' + formulaText() + ' · ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
 var ig = R.integrity;
 var farmN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'FARM'; }).length;
 var margN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'MARGINAL'; }).length;
@@ -201,7 +201,7 @@ document.getElementById('stats').innerHTML =
   stat(money(totalEv), 'total expected value');
 document.getElementById('selfcheck').textContent =
   'Self-check: ' + ig[0] + ' = ' + ig[1] + ' ranked + ' + ig[2] + ' live-token + ' + ig[3] + ' set aside. ' +
-  'Model radar-5, ' + R.fit.reporters + ' dated reporters; blind miss ×' + R.fit.blind_miss.toFixed(2) +
+  'Model radar-6, ' + R.fit.reporters + ' reporters; miss ×' + R.fit.blind_miss.toFixed(2) +
   ' (A ×' + R.fit.tests[0].fitted.toFixed(2) + ' / B ×' + R.fit.tests[1].fitted.toFixed(2) + ' / WF ×' + R.fit.tests[2].fitted.toFixed(2) +
   ' / LOO ×' + R.fit.loo.fitted.toFixed(2) + ') vs starter ×' + R.fit.starter_miss.toFixed(2) + '.';
 var pct = function (n) { return (n / ig[0] * 100).toFixed(1) + '%'; };
@@ -219,13 +219,13 @@ var evHtml = '<div class="ev"><h3>Value model — held-out miss, per term</h3><t
   '<tr><th>Test</th><th>Fit</th><th>Start</th><th>Base</th><th>+Chain</th><th>+Cat</th><th>+Age</th><th>+Grow</th></tr>' +
   R.fit.tests.map(function (t) { return termRow(esc(t.name), function (k) { return t[k]; }); }).join('') +
   termRow('Leave-one-out', function (k) { return k === 'starter' ? null : R.fit.loo[k]; }) +
-  '</table><p class="note">Log chain count kept — beats base on LOO and WF. Category, growth, age dropped.</p></div>';
+  '</table><p class="note">Chain count kept — beats base on LOO and WF; category, growth, age dropped.</p></div>';
 var od = R.odds;
 var evOdds = '<div class="ev"><h3>Token odds — Brier score</h3><table>' +
   '<tr><th>Test</th><th>Profile</th><th>Base rate</th></tr>' +
   '<tr><td>Leave-one-out</td><td class="good">' + od.brier.loo.toFixed(3) + '</td><td>' + od.brier.base_loo.toFixed(3) + '</td></tr>' +
   '<tr><td>Walk-forward</td><td class="good">' + od.brier.walk.toFixed(3) + '</td><td>' + od.brier.base_walk.toFixed(3) + '</td></tr>' +
-  '</table><p class="note">Age profile + shrunk category offset; 4-input logistic tested — LOO 0.228, WF 0.277, loses.</p></div>';
+  '</table><p class="note">Age profile + shrunk category offset; logistic tested, loses (LOO 0.228, WF 0.277).</p></div>';
 var f75 = Math.exp(T75 * SD), f90 = Math.exp(T90 * SD);
 var evRange = '<div class="ev"><h3>Ranges — held-out honesty</h3><table>' +
   '<tr><th>Printed range</th><th>Stated</th><th>Held out</th></tr>' +

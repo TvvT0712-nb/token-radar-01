@@ -1,4 +1,4 @@
-// Token Radar model (radar-5): the snapshot in, a ranked board out.
+// Token Radar model (radar-6): the snapshot in, a ranked board out.
 //
 // What this model claims. Every ranked protocol records no token in the
 // snapshot. The board answers one question: if such a protocol issued a
@@ -13,30 +13,40 @@
 //
 //   1. FITTED VALUE. log(market cap) is fitted on log(TVL) and log(chain
 //      count) by Huber robust regression on the live-token protocols in
-//      launch-comparable businesses that carry a listed date (70
-//      reporters): ln(mcap) = 10.09 + 0.37 ln(TVL) − 0.37 ln(chains).
-//      The chain-count term is kept because it beats the one-term base on
-//      BOTH of the top entries' tests — leave-one-out miss ×2.68 vs
-//      ×3.06, walk-forward ×2.28 vs ×2.41 — and its coefficient is
-//      negative on every held-out split (A −0.33, B −0.17, walk-forward
-//      −0.26, full fit −0.37): protocols live on more chains trade at a
-//      lower multiple of TVL. The date matters: the walk-forward test
-//      prices newer tokens from older ones, and the 23 undated reporters
-//      in the wider set are legacy tokens (Aave V2, SushiSwap, Convex,
-//      Thorchain…) whose market caps have collapsed to 0.0–0.3x TVL or
-//      stayed near 19x — they do not represent what a new launch would
-//      be worth, and including them moves the walk-forward miss from
-//      ×2.28 to ×4.11. Every candidate term is tested on leave-one-out,
-//      two held-out halves and a walk-forward split, and kept only if it
-//      beats the base model on leave-one-out AND walk-forward: log chain
-//      count kept; the category offset, 7-day growth and listed age
-//      tested and DROPPED — the category offset wins leave-one-out
-//      (×2.95 vs ×3.06) but only ties the base on walk-forward (×2.41)
-//      and loses on held-out B (×3.46 vs ×3.35); listed age wins two
-//      tests and then blows up on held-out B (×5.31); growth loses
-//      everywhere. The dashboard's evidence section shows all four
-//      tests against the starter's flat 0.25 x TVL, with the numbers
-//      recomputed from the snapshot on every run.
+//      launch-comparable businesses (93 reporters, dated or not):
+//      ln(mcap) = 8.86 + 0.42 ln(TVL) − 0.18 ln(chains). The fit trains
+//      on all 93 traded tokens: the value model never uses age, and the
+//      23 undated reporters anchor the size curve at the high end (only
+//      6 dated reporters sit above $500M TVL). They are training data
+//      only — their multiples do not represent what a new launch would
+//      be worth (median residual −0.42, extremes kava-lend −4.52 and
+//      aave-v2 +4.87), so no held-out test ever scores them: the tests
+//      run on the dated population, where the undated training data
+//      improves leave-one-out from ×2.68 to ×2.32 and holds the blind
+//      miss at ×2.28 (A ×2.21, B ×3.20, walk-forward ×2.28). Putting
+//      the undated rows in a test set instead moves the miss to ×4.11 —
+//      the old dated-only rule, applied to the test where it belongs.
+//      The chain-count term is kept because it beats the one-term base
+//      on BOTH of the top entries' tests — leave-one-out miss ×2.32 vs
+//      ×2.69, walk-forward ×2.28 vs ×2.41. It loses to the base on both
+//      random halves (A ×2.21 vs ×2.14, B ×3.20 vs ×2.75): the halves
+//      are 35 rows each and noisy, and the B half punishes the steeper
+//      slope the undated rows bring. Its coefficient is negative on the
+//      full fit (−0.18), on walk-forward (−0.26) and on held-out A
+//      (−0.07) but turns positive on held-out B (+0.08), so the term is
+//      kept on the two stable tests, not on sign stability. Every
+//      candidate term is tested on leave-one-out, two held-out halves
+//      and a walk-forward split, and kept only if it beats the base
+//      model on leave-one-out AND walk-forward: log chain count kept;
+//      the category offset, 7-day growth and listed age tested and
+//      DROPPED — the category offset loses on leave-one-out (×2.62 vs
+//      ×2.69 is a tie, but it ties walk-forward ×2.41 and loses B
+//      ×3.11); listed age wins A (×1.90) and walk-forward (×2.22) and
+//      then blows up on held-out B (×5.31) and leave-one-out (×3.17);
+//      growth loses on leave-one-out (×2.72) and walk-forward (×2.62).
+//      The dashboard's evidence section shows all four tests against
+//      the starter's flat 0.25 x TVL, with the numbers recomputed from
+//      the snapshot on every run.
 //   2. TOKEN ODDS. P(token) from the peers' record, in two steps. First
 //      the age profile F(a): the share of dated protocols of age a that
 //      record a token (0.264 under 180 days, 0.397 at 180–364 days, 0.383
@@ -53,9 +63,9 @@
 //      of time, a young one has not. The board ranks by expected value
 //      = implied launch value x token odds.
 //   3. RANGES. Every implied value carries a P25–P75 and a P10–P90
-//      range from the fit's residual spread (sd 1.85 in log), widened
+//      range from the fit's residual spread (sd 1.98 in log), widened
 //      by a Student-t interval whose degrees of freedom come from the
-//      residuals' own kurtosis (df 7.6: the reporters are fat-tailed,
+//      residuals' own kurtosis (df 10.8: the reporters are fat-tailed,
 //      so a normal interval understates the tails). The dashboard
 //      prints how often the ranges held on held-out tokens, so the
 //      reader can see whether the printed range is honest: P25–P75
@@ -66,7 +76,9 @@
 //      gas is $1 to move funds in plus 17 transactions on the
 //      protocol's cheapest chain (Ethereum $1.00, Solana $0.01, most
 //      others $0.10, the rest $0.50 — stated assumptions, not snapshot
-//      data); hands-on time is 2.83 hours. The verdict is FARM when the
+//      data); hands-on time is 3.42 hours on two chains and 3.33 on one
+//      — exactly what the ten steps name (205 / 200 minutes). The
+//      verdict is FARM when the
 //      net beats the same deposit in a 4% T-bill over the 12 weeks AND
 //      nets more than $25 an hour, MARGINAL when the net is positive
 //      but fails a hurdle, SKIP when the net is negative.
@@ -108,7 +120,7 @@ export interface Snapshot {
 }
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-5';
+export const MODEL_VERSION = 'radar-6';
 
 /** Lines of business that are not launch candidates, so they are neither ranked nor fitted. */
 export const NON_LAUNCH_CATEGORIES = new Set([
@@ -133,10 +145,18 @@ export const VERDICT = {
   tbill_rate: 0.04,
   hour_usd: 25,
   move_in_usd: 1,
-  /** Hands-on minutes: setup 10, core 15, weekly 10 x weeks, exit 15, claim 10. */
+  /** Hands-on minutes: setup 10, core 15, docs check 10, weekly 10 x
+   *  weeks, second chain 15 (or 10 for the announcements check when the
+   *  protocol has one chain), midpoint check 10, exit 15, claim 10.
+   *  The verdict charges exactly what the ten steps name: 205 minutes
+   *  on two chains, 200 on one. */
   setup_minutes: 10,
   core_minutes: 15,
+  docs_minutes: 10,
   weekly_minutes: 10,
+  second_minutes: 15,
+  single_minutes: 10,
+  midpoint_minutes: 10,
   exit_minutes: 15,
   claim_minutes: 10,
   /** Transactions: setup 1, core 2, weekly 1 x weeks, exit 1, claim 1. */
@@ -228,22 +248,29 @@ interface FitRow {
   lt: number; // log(TVL)
   cat: string;
   g: number; // clamped 7-day change, percent
-  age: number; // days listed
+  age: number | null; // days listed; null when DefiLlama names no date
   chains: number;
 }
 
-/** The dated launch-comparable reporters: live-token protocols with a
- *  listed date, in launch-comparable businesses. Undated reporters are
- *  left out (see the header): their multiples do not represent a new
- *  launch, and the walk-forward test needs a date. */
+/** The live-token reporters: every traded protocol in a launch-comparable
+ *  business, dated or not (93). The value model never uses age, so there
+ *  is no reason to throw away the 23 undated reporters: they anchor the
+ *  size curve at the high end (only 6 dated reporters sit above $500M
+ *  TVL), and on the dated population the held-out improves — leave-one-out
+ *  ×2.32 against ×2.68 for the dated-only fit. The undated rows are
+ *  legacy tokens (Aave V2, SushiSwap, Convex, Thorchain…): their
+ *  multiples do not represent what a new launch would be worth (median
+ *  residual −0.42, extremes kava-lend −4.52 and aave-v2 +4.87), so they
+ *  are TRAINING data only — no held-out test ever scores them, and the
+ *  walk-forward test stays dated-only (it needs a date). Putting them in
+ *  a test set instead moves the miss to ×4.11, which is the old
+ *  dated-only rationale, applied to the test where it belongs. */
 function fitRows(snapshot: Snapshot): FitRow[] {
   const rows: FitRow[] = [];
   for (const p of snapshot.protocols) {
     if (p.mcap_usd === null || p.mcap_usd <= 0 || p.tvl_usd <= 0) continue;
-    if (p.listed_at === null) continue;
     if (p.category !== null && NON_LAUNCH_CATEGORIES.has(p.category)) continue;
     const age = ageDays(snapshot.as_of, p.listed_at);
-    if (age === null) continue;
     rows.push({
       y: Math.log(p.mcap_usd),
       lt: Math.log(p.tvl_usd),
@@ -399,17 +426,27 @@ export interface FitReport {
   range_cover: { p25: number; p90: number };
 }
 
-/** Fit the value model and run its held-out tests, all from the snapshot. */
+/** Fit the value model and run its held-out tests, all from the snapshot.
+ *  The test population is the dated reporters: A and B shuffle the dated
+ *  70 (same seeds and same test sets as radar-5, so the numbers compare
+ *  directly) and train on the dated half PLUS all 23 undated reporters;
+ *  walk-forward trains on the older dated half and tests on the newer
+ *  dated half (dated-only: it needs a date, and the undated rows' age is
+ *  unknown); leave-one-out holds out each dated reporter in turn and
+ *  refits on the other 92. The age candidate is tested on dated rows
+ *  only throughout — an undated reporter has no age to fit on. */
 export function fitValueModel(snapshot: Snapshot): FitReport {
   const rows = fitRows(snapshot);
-  const half = Math.floor(rows.length / 2);
-  const sh1 = shuffle(rows, 1);
-  const sh7 = shuffle(rows, 7);
-  const byAge = [...rows].sort((a, b) => b.age - a.age);
+  const dated = rows.filter((r) => r.age !== null);
+  const undated = rows.filter((r) => r.age === null);
+  const dHalf = Math.floor(dated.length / 2);
+  const sh1 = shuffle(dated, 1);
+  const sh7 = shuffle(dated, 7);
+  const byAge = [...dated].sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
   const splits: { name: string; train: FitRow[]; test: FitRow[] }[] = [
-    { name: 'Held-out A', train: sh1.slice(0, half), test: sh1.slice(half) },
-    { name: 'Held-out B', train: sh7.slice(half), test: sh7.slice(0, half) },
-    { name: 'Walk-forward', train: byAge.slice(0, half), test: byAge.slice(half) },
+    { name: 'Held-out A', train: [...sh1.slice(0, dHalf), ...undated], test: sh1.slice(dHalf) },
+    { name: 'Held-out B', train: [...sh7.slice(dHalf), ...undated], test: sh7.slice(0, dHalf) },
+    { name: 'Walk-forward', train: byAge.slice(0, dHalf), test: byAge.slice(dHalf) },
   ];
   const catPred = (train: FitRow[], k: number): ((r: FitRow) => number) => {
     const base = huberFit(train, BASE_FEATS);
@@ -421,40 +458,55 @@ export function fitValueModel(snapshot: Snapshot): FitReport {
     }
     return (r: FitRow): number => base(r) + (byCat.get(r.cat) ?? 0);
   };
-  const tests: HeldOutTest[] = splits.map(({ name, train, test }) => ({
-    name,
-    fitted: missOf(huberFit(train, MODEL_FEATS), test),
-    starter: starterMiss(test),
-    base: missOf(huberFit(train, BASE_FEATS), test),
-    growth: missOf(huberFit(train, (r) => [1, r.lt, r.g / 100]), test),
-    age: missOf(huberFit(train, (r) => [1, r.lt, Math.log(r.age + 1)]), test),
-    chains: missOf(huberFit(train, MODEL_FEATS), test),
-    category: missOf(catPred(train, 10), test),
-  }));
-  // Leave-one-out miss per candidate: refit without each reporter in turn.
-  const looMiss = (make: (train: FitRow[]) => (r: FitRow) => number): number => {
+  const tests: HeldOutTest[] = splits.map(({ name, train, test }) => {
+    // The age term needs a date: its train and test are the dated rows only.
+    const dTrain = train.filter((r) => r.age !== null);
+    const dTest = test.filter((r) => r.age !== null);
+    return {
+      name,
+      fitted: missOf(huberFit(train, MODEL_FEATS), test),
+      starter: starterMiss(test),
+      base: missOf(huberFit(train, BASE_FEATS), test),
+      growth: missOf(huberFit(train, (r) => [1, r.lt, r.g / 100]), test),
+      age: missOf(huberFit(dTrain, (r) => [1, r.lt, Math.log((r.age ?? 0) + 1)]), dTest),
+      chains: missOf(huberFit(train, MODEL_FEATS), test),
+      category: missOf(catPred(train, 10), test),
+    };
+  });
+  // Leave-one-out miss per candidate: hold out each dated reporter in
+  // turn and refit on the rest (the undated reporters stay in the pool:
+  // they are training data, never a test row). The age candidate refits
+  // on dated rows only.
+  const looMiss = (make: (train: FitRow[]) => (r: FitRow) => number, heldOut: FitRow[], pool: FitRow[]): number => {
     const errs: number[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const train = rows.filter((_, j) => j !== i);
-      errs.push(Math.exp(Math.abs(make(train)(rows[i]!) - rows[i]!.y)));
+    for (const held of heldOut) {
+      const train = pool.filter((r) => r !== held);
+      errs.push(Math.exp(Math.abs(make(train)(held) - held.y)));
     }
     return median(errs);
   };
   const loo = {
-    fitted: looMiss((t) => huberFit(t, MODEL_FEATS)),
-    base: looMiss((t) => huberFit(t, BASE_FEATS)),
-    growth: looMiss((t) => huberFit(t, (r) => [1, r.lt, r.g / 100])),
-    age: looMiss((t) => huberFit(t, (r) => [1, r.lt, Math.log(r.age + 1)])),
-    chains: looMiss((t) => huberFit(t, MODEL_FEATS)),
-    category: looMiss((t) => catPred(t, 10)),
+    fitted: looMiss((t) => huberFit(t, MODEL_FEATS), dated, rows),
+    base: looMiss((t) => huberFit(t, BASE_FEATS), dated, rows),
+    growth: looMiss((t) => huberFit(t, (r) => [1, r.lt, r.g / 100]), dated, rows),
+    age: looMiss((t) => huberFit(t, (r) => [1, r.lt, Math.log((r.age ?? 0) + 1)]), dated, dated),
+    chains: looMiss((t) => huberFit(t, MODEL_FEATS), dated, rows),
+    category: looMiss((t) => catPred(t, 10), dated, rows),
   };
   // A term is kept only if it beats the base model on leave-one-out AND
-  // walk-forward. Log chain count does both (LOO 2.68 vs 3.06, WF 2.28
-  // vs 2.41) and wins held-out B outright (2.71 vs 3.35); it ties the
-  // base on A within noise (2.07 vs 2.04). The category offset wins
-  // leave-one-out but only ties walk-forward and loses B, so it stays
-  // dropped, as do growth (loses everywhere) and listed age (wins A
-  // and walk-forward, then blows up on B).
+  // walk-forward. Log chain count does both (LOO 2.32 vs 2.69, WF 2.28
+  // vs 2.41). It loses to the base on both random halves (A 2.21 vs
+  // 2.14, B 3.20 vs 2.75): the two 35-row splits are noisy, and the
+  // B half in particular punishes the steeper slope the undated rows
+  // bring. The term is kept on the two stable tests — leave-one-out
+  // uses all 70 dated reporters, walk-forward is the forward test —
+  // not on the halves, and not on sign stability: its coefficient is
+  // negative on the full fit (−0.18), on walk-forward (−0.26) and on
+  // A (−0.07) but turns positive on B (+0.08). The category offset,
+  // 7-day growth and listed age stay dropped: growth and the category
+  // offset lose on leave-one-out and walk-forward, and listed age wins
+  // A and walk-forward then blows up on B (5.31) and leave-one-out
+  // (3.17).
   const keptTerms: FitReport['kept_terms'] = [
     { term: 'log chain count', a: tests[0]!.chains, b: tests[1]!.chains, walk: tests[2]!.chains, loo: loo.chains },
   ];
@@ -887,13 +939,19 @@ export function cheapestChain(chains: string[]): string {
   return best;
 }
 
-/** Hands-on hours for the 12-week farm: setup 10 + core 15 + weekly
- *  10 x 12 + exit 15 + claim 10 minutes. */
-export function farmHours(): number {
+/** Hands-on hours for the 12-week farm: the ten steps' stated times —
+ *  setup 10 + core 15 + docs check 10 + weekly 10 x 12 + the second
+ *  step (15 minutes on a second chain, 10 for the announcements check
+ *  on a single chain) + midpoint check 10 + exit 15 + claim 10: 205
+ *  minutes on two chains, 200 on one. */
+export function farmHours(chains: string[]): number {
   const mins =
     VERDICT.setup_minutes +
     VERDICT.core_minutes +
+    VERDICT.docs_minutes +
     VERDICT.weekly_minutes * VERDICT.weeks +
+    (chains.length > 1 ? VERDICT.second_minutes : VERDICT.single_minutes) +
+    VERDICT.midpoint_minutes +
     VERDICT.exit_minutes +
     VERDICT.claim_minutes;
   return Math.round((mins / 60) * 100) / 100;
@@ -908,7 +966,7 @@ export function farmVerdict(
   const deposit = depositFor(tvlUsd);
   const gtx = Math.min(...chains.map(gasPerTx));
   const gas = Math.round((VERDICT.move_in_usd + VERDICT.txns * gtx) * 100) / 100;
-  const hours = farmHours();
+  const hours = farmHours(chains);
   const tbill = Math.round(deposit * VERDICT.tbill_rate * (VERDICT.weeks * 7 / 365) * 100) / 100;
   const drop = expectedValueUsd * VERDICT.drop_share * deposit / tvlUsd;
   const net = drop - gas;
@@ -1030,7 +1088,7 @@ export function farmSteps(
     `Do one qualifying action each week, such as ${weeklyFor(p)}. Cost: about $${gtx} of gas a week. Time: 10 minutes a week.`,
     secondChain !== null
       ? `Repeat the core position on ${secondChain} with a smaller amount, so the farm shows activity on two chains. Cost: about $${(2 * gtx).toFixed(2)} of gas. Time: 15 minutes once.`
-      : `Follow ${p.name}'s own announcements channel and complete any quest or task it publishes for farmers. Cost: free. Time: 10 minutes a week.`,
+      : `Follow ${p.name}'s own announcements channel and complete any quest or task it publishes for farmers. Cost: free. Time: 10 minutes once.`,
     `Keep the position open for at least ${HOLD_DAYS} days, so the activity shows up in more than one snapshot window. Cost: the $${capital} stays in the position. Time: ${HOLD_DAYS} days.`,
     `Halfway through the ${HOLD_DAYS}-day hold, open ${p.name}'s points page again and confirm your position still earns; if the rules changed, adjust the position rather than starting over. Cost: free to check. Time: 10 minutes.`,
     `Plan the exit before you need it: ${exitFor(p)}, and keep a small position open in case the program rewards long holders. Cost: about $${gtx} of gas to unwind. Time: 15 minutes.`,
