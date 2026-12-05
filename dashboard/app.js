@@ -2,9 +2,11 @@
 'use strict';
 var R = window.RADAR;
 if (!R) { document.getElementById('rows').innerHTML = '<tr><td colspan="12">No radar data loaded.</td></tr>'; return; }
+var CHAINS = R.chains.split('|');
+function deriveName(s) { return s.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
 function row(a) {
-  return { rank: a[0], slug: a[1], name: a[2], cat: R.cats[a[3]],
-    chains: a[4].map(function (i) { return R.chains[i]; }), tvl: a[5],
+  return { rank: a[0], slug: a[1], name: a[2] || deriveName(a[1]), cat: R.cats[a[3]],
+    chains: a[4].map(function (i) { return CHAINS[i]; }), tvl: a[5],
     age: a[6], ev: a[7], wl: a[8] === 1, rankLo: a[9], rankHi: a[10], chg: a[11] };
 }
 var rows = R.rows.map(row);
@@ -19,12 +21,17 @@ function bandOf(age) {
   for (var i = 0; i < BANDS.length; i++) if (age >= BANDS[i][0] && age < BANDS[i][1]) return i;
   return BANDS.length - 1;
 }
+var CAT_OFF = {};
+R.odds.cat_offsets.forEach(function (o) { CAT_OFF[o[0]] = o[1]; });
 function catOff(cat) {
-  for (var i = 0; i < R.odds.cat_offsets.length; i++) if (R.odds.cat_offsets[i][0] === cat) return R.odds.cat_offsets[i][1];
-  return 0;
+  var i = R.cats.indexOf(cat);
+  return i < 0 ? 0 : (CAT_OFF[i] || 0);
 }
+var FAM_OFF = {};
+R.odds.fam_offsets.forEach(function (o) { FAM_OFF[o[0]] = o[1]; });
+function famOff(slug) { return FAM_OFF[slug.split('-')[0]] || 0; }
 function oddsOf(r) {
-  var off = catOff(r.cat);
+  var off = catOff(r.cat) + famOff(r.slug);
   var fMax = Math.min(0.99, Math.max(0.01, R.odds.profile[R.odds.profile.length - 1] + off));
   var f = r.age === null
     ? Math.min(0.99, Math.max(0.01, R.odds.global_share + off))
@@ -47,7 +54,7 @@ function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 var CAP = 10000, SHARE = 0.0002, WEEKS = 12, TBILL = 0.04, HOUR = 25, MOVEIN = 1;
-var CHEAP = 'Arbitrum|Optimism|Base|Polygon|Ink|Plume|Plume Mainnet|Monad|Berachain|Blast|Linea|Scroll|zkSync|Starknet|Avalanche|BSC|BNB|Tron|Sui|Aptos|Cosmos|Osmosis|Bittensor|Plasma|Flare|Canton|Hyperliquid L1|Binance|Mantle|Mode|Fraxtal|Gravity|Sei|Injective|Cronos|Fantom|Gnosis|Celo|Kava|Near|Stellar|XRP|Cardano|Tezos|Algorand|Hedera|Flow|Internet Computer|Polkadot|Kusama|Moonbeam|Moonriver|Aurora|Harmony|Elrond|Waves|Zilliqa|Ontology|VeChain|Theta|Eos|Wax|Hive|Steem'.split('|');
+var CHEAP = 'Arbitrum|Optimism|Base|Polygon|Ink|Plume|Plume Mainnet|Monad|Berachain|Blast|Linea|Scroll|Starknet|Avalanche|Tron|Sui|Aptos|Cosmos|Osmosis|Bittensor|Plasma|Flare|Canton|Hyperliquid L1|Binance|Mantle|Mode|Fraxtal|Gravity|Sei|Injective|Cronos|Fantom|Celo|Kava|Near|Stellar|Cardano|Tezos|Algorand|Hedera|Flow|Polkadot|Kusama|Moonbeam|Moonriver|Aurora|Harmony|Elrond|Waves|Zilliqa|Ontology|VeChain|Theta'.split('|');
 function gasPerTx(chain) {
   if (chain === 'Ethereum') return 1.0;
   if (chain === 'Solana') return 0.01;
@@ -146,6 +153,7 @@ function exitFor(p) {
   return 'unwind the position in the reverse order you opened it';
 }
 function farmSteps(p) {
+  if (!p.name) p.name = deriveName(p.slug);
   var chain = cheapestChain(p.chains);
   var capital = depositFor(p.tvl);
   var gtx = gasPerTx(chain);
@@ -188,7 +196,7 @@ function formulaText() {
   var c = R.fit.chains_coef;
   return 'ln cap = ' + R.fit.intercept.toFixed(2) + ' + ' + R.fit.slope.toFixed(2) + ' ln TVL ' + (c < 0 ? '− ' : '+ ') + Math.abs(c).toFixed(2) + ' ln chains';
 }
-document.getElementById('meta').textContent = 'Model radar-6 · ' + formulaText() + ' · ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
+document.getElementById('meta').textContent = 'Model radar-7 · ' + formulaText() + ' · ' + R.as_of + ' · ' + R.integrity[0] + ' protocols';
 var ig = R.integrity;
 var farmN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'FARM'; }).length;
 var margN = rows.filter(function (r) { return farmVerdict(r.ev, r.tvl, r.chains).verdict === 'MARGINAL'; }).length;
@@ -201,7 +209,7 @@ document.getElementById('stats').innerHTML =
   stat(money(totalEv), 'total expected value');
 document.getElementById('selfcheck').textContent =
   'Self-check: ' + ig[0] + ' = ' + ig[1] + ' ranked + ' + ig[2] + ' live-token + ' + ig[3] + ' set aside. ' +
-  'Model radar-6, ' + R.fit.reporters + ' reporters; miss ×' + R.fit.blind_miss.toFixed(2) +
+  'Model radar-7, ' + R.fit.reporters + ' reporters; miss ×' + R.fit.blind_miss.toFixed(2) +
   ' (A ×' + R.fit.tests[0].fitted.toFixed(2) + ' / B ×' + R.fit.tests[1].fitted.toFixed(2) + ' / WF ×' + R.fit.tests[2].fitted.toFixed(2) +
   ' / LOO ×' + R.fit.loo.fitted.toFixed(2) + ') vs starter ×' + R.fit.starter_miss.toFixed(2) + '.';
 var pct = function (n) { return (n / ig[0] * 100).toFixed(1) + '%'; };
@@ -213,19 +221,20 @@ document.getElementById('acctleg').textContent =
 function x2(n) { return '×' + n.toFixed(2); }
 function termRow(name, get) {
   var c = function (k) { var v = get(k); return v === null || v === undefined ? '—' : x2(v); };
-  return '<tr><td>' + name + '</td><td class="good">' + c('fitted') + '</td><td>' + c('starter') + '</td><td>' + c('base') + '</td><td>' + c('chains') + '</td><td>' + c('category') + '</td><td>' + c('age') + '</td><td>' + c('growth') + '</td></tr>';
+  return '<tr><td>' + name + '</td><td class="good">' + c('fitted') + '</td><td>' + c('starter') + '</td><td>' + c('base') + '</td><td>' + c('chains') + '</td><td>' + c('category') + '</td><td>' + c('age') + '</td><td>' + c('growth') + '</td><td>' + c('control') + '</td></tr>';
 }
 var evHtml = '<div class="ev"><h3>Value model — held-out miss, per term</h3><table>' +
-  '<tr><th>Test</th><th>Fit</th><th>Start</th><th>Base</th><th>+Chain</th><th>+Cat</th><th>+Age</th><th>+Grow</th></tr>' +
-  R.fit.tests.map(function (t) { return termRow(esc(t.name), function (k) { return t[k]; }); }).join('') +
-  termRow('Leave-one-out', function (k) { return k === 'starter' ? null : R.fit.loo[k]; }) +
-  '</table><p class="note">Chain count kept — beats base on LOO and WF; category, growth, age dropped.</p></div>';
+  '<tr><th>Test</th><th>Fit</th><th>Start</th><th>Base</th><th>+Chain</th><th>+Cat</th><th>+Age</th><th>+Grow</th><th>+Ctrl</th></tr>' +
+  R.fit.tests.map(function (t, i) { return termRow(esc(t.name), function (k) { return k === 'control' ? [R.fit.control.a, R.fit.control.b, R.fit.control.walk][i] : t[k]; }); }).join('') +
+  termRow('Leave-one-out', function (k) { return k === 'starter' ? null : k === 'control' ? R.fit.control.loo : R.fit.loo[k]; }) +
+  termRow('Held-out median (10 halves)', function (k) { return k === 'fitted' ? R.fit.halves.fitted : k === 'base' ? R.fit.halves.base : null; }) +
+  '</table><p class="note">Chain count kept — beats base on LOO and WF; category, growth, age dropped. Control is another row\'s growth: it loses on every test, and real growth is worse than the control on LOO, so growth is noise. Median across 10 random halves (seeds 1–10, both directions).</p></div>';
 var od = R.odds;
 var evOdds = '<div class="ev"><h3>Token odds — Brier score</h3><table>' +
-  '<tr><th>Test</th><th>Profile</th><th>Base rate</th></tr>' +
-  '<tr><td>Leave-one-out</td><td class="good">' + od.brier.loo.toFixed(3) + '</td><td>' + od.brier.base_loo.toFixed(3) + '</td></tr>' +
-  '<tr><td>Walk-forward</td><td class="good">' + od.brier.walk.toFixed(3) + '</td><td>' + od.brier.base_walk.toFixed(3) + '</td></tr>' +
-  '</table><p class="note">Age profile + shrunk category offset; logistic tested, loses (LOO 0.228, WF 0.277).</p></div>';
+  '<tr><th>Test</th><th>Profile</th><th>Base rate</th><th>Control</th></tr>' +
+  '<tr><td>Leave-one-out</td><td class="good">' + od.brier.loo.toFixed(3) + '</td><td>' + od.brier.base_loo.toFixed(3) + '</td><td>' + od.brier.control.loo.toFixed(3) + '</td></tr>' +
+  '<tr><td>Walk-forward</td><td class="good">' + od.brier.walk.toFixed(3) + '</td><td>' + od.brier.base_walk.toFixed(3) + '</td><td>' + od.brier.control.walk.toFixed(3) + '</td></tr>' +
+  '</table><p class="note">Age profile + family offset + shrunk category offset; control is another row\'s category (it does not help).</p></div>';
 var f75 = Math.exp(T75 * SD), f90 = Math.exp(T90 * SD);
 var evRange = '<div class="ev"><h3>Ranges — held-out honesty</h3><table>' +
   '<tr><th>Printed range</th><th>Stated</th><th>Held out</th></tr>' +
@@ -314,6 +323,7 @@ function select(slug, scroll) {
   var v = farmVerdict(r.ev, r.tvl, r.chains); 
   var launch = launchOf(r);
   var odds = oddsOf(r);
+  var fam = famOff(r.slug);
   var p25 = rangeOf(r, -T75), p75 = rangeOf(r, T75);
   var p10 = rangeOf(r, -T90), p90 = rangeOf(r, T90);
   var mult = launch / r.tvl;
@@ -357,7 +367,7 @@ function select(slug, scroll) {
     '<tr><td>Size curve</td><td>' + formulaText() + ' → ' + money(launch) + ' (' + mult.toFixed(2) + '× TVL)</td><td>×' + R.fit.blind_miss.toFixed(2) + '</td></tr>' +
     '<tr><td>Log chain count</td><td>kept — ' + R.fit.chains_coef.toFixed(2) + ' × ln(' + r.chains.length + ') = ' + (R.fit.chains_coef * Math.log(Math.max(1, r.chains.length))).toFixed(2) + ' in log</td><td>LOO ×' + R.fit.loo.chains.toFixed(2) + '</td></tr>' +
     '<tr><td>Category offset</td><td>tested, not kept</td><td></td></tr>' +
-    '<tr><td>Token odds</td><td>' + odds.toFixed(2) + ' (hazard transform)</td><td>Brier ' + od.brier.loo.toFixed(3) + ' LOO</td></tr>' +
+    '<tr><td>Token odds</td><td>' + odds.toFixed(2) + ' (hazard transform; family ' + (fam >= 0 ? '+' : '') + fam.toFixed(3) + ')</td><td>Brier ' + od.brier.loo.toFixed(3) + ' LOO</td></tr>' +
     '<tr><td><b>Expected value</b></td><td><b>' + moneyFull(r.ev) + '</b></td><td></td></tr>' +
     '<tr><td>P25–P75 range</td><td>' + money(p25) + ' – ' + money(p75) + '</td><td>held out ' + Math.round(R.fit.range_cover.p25 * 100) + '%</td></tr>' +
     '<tr><td>P10–P90 range</td><td>' + money(p10) + ' – ' + money(p90) + '</td><td>held out ' + Math.round(R.fit.range_cover.p90 * 100) + '%</td></tr>' +
@@ -388,11 +398,10 @@ function select(slug, scroll) {
 function testRow(t) {
   return '<tr><td>' + esc(t.name) + '</td><td class="good">×' + t.fitted.toFixed(2) + '</td><td>' + (t.starter === null ? '—' : '×' + t.starter.toFixed(2)) +
     '</td><td>×' + t.base.toFixed(2) + '</td><td>×' + t.growth.toFixed(2) + '</td><td>×' + t.age.toFixed(2) +
-    '</td><td>×' + t.chains.toFixed(2) + '</td><td>×' + t.category.toFixed(2) + '</td></tr>';
+    '</td><td>×' + t.chains.toFixed(2) + '</td><td>×' + t.category.toFixed(2) + '</td><td>' + (t.control === null || t.control === undefined ? '—' : '×' + t.control.toFixed(2)) + '</td></tr>';
 }
 var dropLis = R.fit.dropped.map(function (d) {
-  return '<li><b>' + esc(d.term) + '</b> — A ×' + d.a.toFixed(2) + ' / B ×' + d.b.toFixed(2) + ' / walk-forward ×' + d.walk.toFixed(2) +
-    ' — did not beat the base model on leave-one-out and walk-forward, so it is not used.</li>';
+  return '<li><b>' + esc(d.term) + '</b> — A ×' + d.a.toFixed(2) + ' / B ×' + d.b.toFixed(2) + ' / walk-forward ×' + d.walk.toFixed(2) + '</li>';
 }).join('');
 var bandLabels = ['<180d', '180–364d', '1–2y', '2–3y', '>3y'];
 var profRows = od.profile.map(function (p, i) {
@@ -400,25 +409,27 @@ var profRows = od.profile.map(function (p, i) {
 }).join('');
 var offs = od.cat_offsets.slice().sort(function (a, b) { return b[1] - a[1]; });
 var offRows = offs.slice(0, 5).concat(offs.slice(-5)).map(function (o) {
-  return '<tr><td>' + esc(o[0]) + '</td><td>' + (o[1] >= 0 ? '+' : '') + o[1].toFixed(3) + '</td><td>' + o[2] + '</td></tr>';
+  return '<tr><td>' + esc(R.cats[o[0]]) + '</td><td>' + (o[1] >= 0 ? '+' : '') + o[1].toFixed(3) + '</td><td>' + o[2] + '</td></tr>';
 }).join('');
 document.getElementById('modelCols').innerHTML =
   '<div class="card"><h3>The fit</h3><p>' + formulaText() + ', ' +
-  'Huber robust regression on the <b>' + R.fit.reporters + '</b> dated live-token protocols in launch-comparable businesses. ' +
-  'Undated legacy tokens are left out — their multiples (0.0–19×) do not represent a new launch, and including them moves the walk-forward miss from ×' + R.fit.tests[2].fitted.toFixed(2) + ' to ×4.27. ' +
+  'Huber robust regression on the <b>' + R.fit.reporters + '</b> live-token protocols in launch-comparable businesses. ' +
+  'The 23 undated legacy tokens are training data only, down-weighted to 0.25 — their multiples (0.0–19×) are not a new launch, and testing on them moves the miss to ×4.11. ' +
   'Residual sd ' + R.fit.residual_sd.toFixed(2) + ' in log.</p>' +
-  '<table><tr><th>Test</th><th>Fitted</th><th>Starter</th><th>Base</th><th>+Growth</th><th>+Age</th><th>+Chains</th><th>+Category</th></tr>' +
-  R.fit.tests.map(testRow).join('') + testRow({ name: 'Leave-one-out', fitted: R.fit.loo.fitted, starter: null, base: R.fit.loo.base, growth: R.fit.loo.growth, age: R.fit.loo.age, chains: R.fit.loo.chains, category: R.fit.loo.category }) + '</table>' +
-  '<p>Blind miss (median across the three tests) <b class="good">×' + R.fit.blind_miss.toFixed(2) + '</b> vs starter ×' + R.fit.starter_miss.toFixed(2) + '. Leave-one-out ×' + R.fit.loo.fitted.toFixed(2) + ' vs base ×' + R.fit.loo.base.toFixed(2) + '.</p></div>' +
+  '<table><tr><th>Test</th><th>Fitted</th><th>Starter</th><th>Base</th><th>+Growth</th><th>+Age</th><th>+Chains</th><th>+Category</th><th>+Ctrl</th></tr>' +
+  R.fit.tests.map(function (t, i) { return testRow({ name: t.name, fitted: t.fitted, starter: t.starter, base: t.base, growth: t.growth, age: t.age, chains: t.chains, category: t.category, control: [R.fit.control.a, R.fit.control.b, R.fit.control.walk][i] }); }).join('') +
+  testRow({ name: 'Leave-one-out', fitted: R.fit.loo.fitted, starter: null, base: R.fit.loo.base, growth: R.fit.loo.growth, age: R.fit.loo.age, chains: R.fit.loo.chains, category: R.fit.loo.category, control: R.fit.control.loo }) + '</table>' +
+  '<p>Blind miss (median of the three tests) <b class="good">×' + R.fit.blind_miss.toFixed(2) + '</b> vs starter ×' + R.fit.starter_miss.toFixed(2) + '. Leave-one-out ×' + R.fit.loo.fitted.toFixed(2) + ' vs base ×' + R.fit.loo.base.toFixed(2) + '. Held-out median (10 halves) ×' + R.fit.halves.fitted.toFixed(2) + ' vs base ×' + R.fit.halves.base.toFixed(2) + '.</p></div>' +
   '<div class="card"><h3>Terms kept and dropped</h3><ul><li><b>log chain count</b> — kept: leave-one-out ×' + R.fit.kept_terms[0].loo.toFixed(2) + ' vs base ×' + R.fit.loo.base.toFixed(2) + ', walk-forward ×' + R.fit.kept_terms[0].walk.toFixed(2) + ' vs base ×' + R.fit.tests[2].base.toFixed(2) + '.</li>' + dropLis + '</ul>' +
-  '<p>A term is kept only if it beats the base on leave-one-out and walk-forward. Log chain count does both, and its coefficient is negative on every held-out split (A −0.33, B −0.17, walk-forward −0.26): protocols on more chains trade at a lower multiple of TVL. The category offset wins leave-one-out but only ties walk-forward and loses on B, so it is dropped. Categories do differ in launch probability — the odds model keeps a shrunk category offset.</p></div>';
+  '<p>A term is kept only if it beats the base on leave-one-out and walk-forward. Log chain count does both; its coefficient is negative on the full fit (−0.30), walk-forward (−0.26) and A (−0.23), near zero on B (−0.03): more chains, a lower multiple of TVL. The category offset wins leave-one-out but ties walk-forward and loses both halves, so it is dropped. Categories differ in launch probability — the odds model keeps shrunk category and family offsets.</p></div>';
 document.getElementById('oddsCols').innerHTML =
   '<div class="card"><h3>Age profile F(a) — share recording a token</h3><table><tr><th>Age band</th><th>Share</th></tr>' + profRows +
   '</table><p>Global dated share ' + od.global_share.toFixed(3) + '. Board odds are the hazard transform.</p></div>' +
   '<div class="card"><h3>Category offsets (shrunk, k=20) — largest and smallest</h3><table><tr><th>Category</th><th>Offset</th><th>n</th></tr>' + offRows +
   '</table><p>Brier: leave-one-out <b class="good">' + od.brier.loo.toFixed(3) + '</b> vs base rate ' + od.brier.base_loo.toFixed(3) +
   '; walk-forward <b class="good">' + od.brier.walk.toFixed(3) + '</b> vs base rate ' + od.brier.base_walk.toFixed(3) +
-  '. Dropped: ' + od.dropped.join(', ') + ' — neither improved the held-out Brier.</p></div>';
+  '; control (another row\'s category) ' + od.brier.control.loo.toFixed(3) + ' / ' + od.brier.control.walk.toFixed(3) +
+  '. Dropped: ' + od.dropped.join(', ') + ' — none improved the held-out Brier.</p></div>';
 (function scatter() {
   var pts = R.peers.map(function (p) { return { x: Math.log(p[2]), y: Math.log(p[3]) - R.fit.chains_coef * Math.log(Math.max(1, p[4])) }; });
   var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });

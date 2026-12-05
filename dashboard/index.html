@@ -9,7 +9,7 @@
 <body>
 <header class="top">
 <div class="brand"><span class="dot"></span>TOKEN RADAR</div>
-<div class="tag">Pre-token DeFi — what the market would pay if these protocols launched a token</div>
+<div class="tag">What the market would pay if these protocols launched a token</div>
 <div class="meta" id="meta"></div>
 </header>
 <nav class="tabs">
@@ -29,13 +29,7 @@
 <select id="cat" aria-label="Category"><option value="">All categories</option></select>
 <label><input type="checkbox" id="wl"> Watchlist only</label>
 <label><input type="checkbox" id="farm"> FARM only</label>
-<label>Sort <select id="sort">
-<option value="ev">Expected value</option>
-<option value="launch">Launch value</option>
-<option value="odds">Token odds</option>
-<option value="tvl">TVL</option>
-<option value="net">Net / hour</option>
-</select></label>
+<label>Sort <select id="sort"><option value="ev">Expected value</option><option value="launch">Launch value</option><option value="odds">Token odds</option><option value="tvl">TVL</option><option value="net">Net / hour</option></select></label>
 <span class="sandbox">Farm sandbox:
 <label>drop <select id="sbDrop"><option value="0.05">5%</option><option value="0.07" selected>7%</option><option value="0.1">10%</option><option value="0.2">20%</option></select></label>
 <label>weeks <select id="sbWeeks"><option value="4">4</option><option value="12" selected>12</option><option value="26">26</option></select></label>
@@ -44,14 +38,14 @@
 </div>
 <div class="sbn" id="sbNote"></div>
 <section id="detail" hidden></section>
-<div class="tablewrap"><table id="board">
-<thead><tr>
-<th>#</th><th>RANGE</th><th>PROTOCOL</th><th class="num">TVL</th><th class="num">7D</th>
-<th class="num">AGE</th><th class="num">ODDS</th><th class="num">LAUNCH</th>
-<th class="num">IMPLIED</th><th class="num">P25–P75</th><th>VERDICT</th><th class="num">NET/HR</th>
-</tr></thead>
+<div class="tablewrap">
+<table id="board">
+<thead>
+<tr><th>#</th><th>RANGE</th><th>PROTOCOL</th><th class="num">TVL</th><th class="num">7D</th><th class="num">AGE</th><th class="num">ODDS</th><th class="num">LAUNCH</th><th class="num">IMPLIED</th><th class="num">P25–P75</th><th>VERDICT</th><th class="num">NET/HR</th></tr>
+</thead>
 <tbody id="rows"></tbody>
-</table></div>
+</table>
+</div>
 <p class="foot" id="boardFoot"></p>
 </section>
 <section id="tab-model" hidden>
@@ -61,7 +55,7 @@
 <div class="cols" id="oddsCols"></div>
 <h2>Fitted vs real — all 93 reporters</h2>
 <div id="scatter"></div>
-<p class="foot">Each dot is a live-token protocol with a listed date, in a launch-comparable business, chain-adjusted (log market cap minus the chain term) so the dots sit on the fitted size curve. The line is the fitted model; the band is the P25–P75 Student-t band from the fit's residuals. Dots far from the line are why the ranges are wide.</p>
+<p class="foot">Each dot is a live-token protocol with a listed date, chain-adjusted so the dots sit on the fitted size curve. The line is the fitted model; the band is the P25–P75 Student-t band. Dots far from the line are why the ranges are wide.</p>
 </section>
 <section id="tab-accounting" hidden>
 <h2>Accounting — every protocol in the snapshot is counted</h2>

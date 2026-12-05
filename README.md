@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/TvvT0712-nb/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-# Token Radar — model radar-6
+# Token Radar — model radar-7
 
 Which pre-token protocol is worth farming next, and what do I do about it?
 
@@ -12,7 +12,7 @@ dashboard, three screenshots and a dossier to `/output`. The run is fully
 deterministic: the same snapshot bytes always produce the same output bytes.
 No network, no environment secrets, no clock reads.
 
-## The model (radar-6)
+## The model (radar-7)
 
 Every ranked protocol records no token in the snapshot. The board answers:
 if it issued a token tomorrow and the market priced it the way it prices
@@ -22,7 +22,7 @@ value and the odds are this entry's own claims, never make.fun's, and
 neither is a prediction that a token will be issued, or when.
 
 ```
-ln(market cap) = 8.86 + 0.42 × ln(TVL) − 0.18 × ln(chains)
+ln(market cap) = 9.80 + 0.38 × ln(TVL) − 0.30 × ln(chains)
 expected value = implied launch value × token odds
 ```
 
@@ -31,32 +31,39 @@ expected value = implied launch value × token odds
   live-token protocols in launch-comparable businesses (exchanges,
   chains and bridge / wrapped / staked products are not launch
   candidates, so they are not in the fit set). The value model never
-  uses age, so the 23 undated reporters are training data: they anchor
-  the size curve at the high end, and on the dated population the
-  held-out improves (leave-one-out ×2.32 against ×2.68 for the
-  dated-only fit). No held-out test ever scores them — their multiples
-  do not represent a new launch, so the tests run on the dated 70.
+  uses age. The 23 undated reporters are training data only,
+  down-weighted to 0.25: they anchor the size curve at the high end
+  without letting their legacy multiples (0.0–19×) dominate the fit —
+  the down-weight fixes both held-out halves (A ×1.93, B ×2.80) while
+  leave-one-out stays ahead of the base (×2.63 against ×3.09). No
+  held-out test ever scores them — their multiples do not represent a
+  new launch, so the tests run on the dated 70.
   Every candidate term was tested on leave-one-out, two held-out halves
   and a walk-forward split, and kept only if it beat the base model on
-  leave-one-out AND walk-forward. Log chain count survived (LOO ×2.32
-  vs ×2.69, WF ×2.28 vs ×2.41); the category offset, 7-day growth and
+  leave-one-out AND walk-forward. Log chain count survived (LOO ×2.63
+  vs ×3.09, WF ×2.28 vs ×2.41); the category offset, 7-day growth and
   listed age did not, so the model drops them instead of pretending
-  they predict value.
+  they predict value. A permuted-growth control loses to the fitted
+  model on every test, and real growth is worse than the control on
+  leave-one-out — growth is noise, not signal.
 - **Held-out error** — median multiplicative miss on protocols the model
-  never saw: held-out A ×2.21, held-out B ×3.20, walk-forward ×2.28,
-  leave-one-out ×2.32. Blind miss **×2.28** against the starter's flat
-  0.25 × TVL at **×4.23**. The chain-count term loses to the base on
-  both random halves (A ×2.21 vs ×2.14, B ×3.20 vs ×2.75) and is kept
-  on the two stable tests — leave-one-out uses all 70 dated reporters,
-  walk-forward is the forward test — not on the halves.
+  never saw: held-out A ×1.93, held-out B ×2.80, walk-forward ×2.28,
+  leave-one-out ×2.63. Blind miss **×2.28** against the starter's flat
+  0.25 × TVL at **×4.23**. The chain-count term beats the base on B,
+  walk-forward and leave-one-out and on the median across 10 random
+  halves (×2.43 vs ×2.82); it loses A by 0.05 (×1.93 vs ×1.88) and is
+  kept on the stable tests — leave-one-out uses all 70 dated reporters,
+  walk-forward is the forward test — not on a single 35-row half.
 - **Token odds** — the age profile (share of dated protocols of each
   age that already trade: 0.264 under 180 days, 0.397 at 180–364 days,
   0.383 at 1–2 years, 0.547 at 2–3 years, 0.791 over 3 years) plus a
-  category offset shrunk toward zero (k=20), then the hazard transform:
+  category offset (k=20) and a family offset (k=4), both shrunk toward
+  zero, then the hazard transform:
   a protocol with no token at age a has odds (F(max) − F(a)) / (1 −
   F(a)) of recording one by the oldest cohort's age. Validated
-  held-out: Brier 0.204 leave-one-out and 0.221 walk-forward, against
-  the base rate's 0.251 and 0.321.
+  held-out: Brier 0.185 leave-one-out and 0.212 walk-forward, against
+  the base rate's 0.251 and 0.321. A permuted-category control scores
+  0.219 / 0.230, so the category term is signal, not noise.
 - **Farm verdict** — each plan ends in a verdict: the farm puts in
   min($10,000, 0.02% of the protocol's TVL) for 12 weeks; the modelled
   drop is expected value × 7% × deposit / TVL; gas is $1 to move funds
@@ -65,7 +72,7 @@ expected value = implied launch value × token odds
   ten steps name. FARM when the net beats the same deposit in a 4%
   T-bill over the 12 weeks AND nets more than $25 an hour, MARGINAL
   when the net is positive but fails a hurdle, SKIP when the net is
-  negative. **30 of 198 farms are FARM.**
+  negative. **45 of 198 farms are FARM.**
 
 ## What is ranked, and what is set aside
 
